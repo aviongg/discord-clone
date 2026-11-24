@@ -11,6 +11,11 @@ export class MessageService {
       throw new Error('Only the author can edit this message');
     }
 
+    // Invalidate translation cache for edited message
+    await prisma.messageTranslationCache.deleteMany({
+      where: { messageId },
+    }).catch(() => {});
+
     return prisma.message.update({
       where: { id: messageId },
       data: {

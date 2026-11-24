@@ -109,6 +109,19 @@ export class FocusService {
   }
 
   static async joinFocusRoom(roomId: string, userId: string) {
+    const room = await prisma.focusRoom.findUnique({
+      where: { id: roomId },
+      include: {
+        server: {
+          include: { members: { where: { userId } } },
+        },
+      },
+    });
+
+    if (!room || room.server.members.length === 0) {
+      throw new Error('Focus room not found or access denied');
+    }
+
     await prisma.focusParticipant.upsert({
       where: { roomId_userId: { roomId, userId } },
       create: { roomId, userId },
@@ -119,6 +132,19 @@ export class FocusService {
   }
 
   static async leaveFocusRoom(roomId: string, userId: string) {
+    const room = await prisma.focusRoom.findUnique({
+      where: { id: roomId },
+      include: {
+        server: {
+          include: { members: { where: { userId } } },
+        },
+      },
+    });
+
+    if (!room || room.server.members.length === 0) {
+      throw new Error('Focus room not found or access denied');
+    }
+
     await prisma.focusParticipant.deleteMany({
       where: { roomId, userId },
     });
@@ -129,10 +155,15 @@ export class FocusService {
   static async handleAction(roomId: string, userId: string, input: FocusRoomActionInput) {
     const room = await prisma.focusRoom.findUnique({
       where: { id: roomId },
+      include: {
+        server: {
+          include: { members: { where: { userId } } },
+        },
+      },
     });
 
-    if (!room) {
-      throw new Error('Focus room not found');
+    if (!room || room.server.members.length === 0) {
+      throw new Error('Focus room not found or access denied');
     }
 
     const now = new Date();

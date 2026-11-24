@@ -62,11 +62,25 @@ export class TranslationService {
             },
           },
         },
+        directConversation: {
+          include: {
+            participants: { where: { userId } },
+          },
+        },
       },
     });
 
     if (!message) {
       throw new Error('Message not found');
+    }
+
+    // Verify object-level authorization
+    if (message.channelId && (!message.channel || message.channel.server.members.length === 0)) {
+      throw new Error('Access denied to channel message');
+    }
+
+    if (message.directConversationId && (!message.directConversation || message.directConversation.participants.length === 0)) {
+      throw new Error('Access denied to direct message');
     }
 
     // Check database cache first

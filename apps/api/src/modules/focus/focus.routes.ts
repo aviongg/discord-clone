@@ -55,7 +55,8 @@ router.post('/:id/join', async (req: Request, res: Response, next: NextFunction)
     } catch (_) {}
     res.json(room);
   } catch (err: any) {
-    res.status(400).json({ error: err.message });
+    const status = err.message?.toLowerCase().includes('access denied') ? 403 : 400;
+    res.status(status).json({ error: err.message });
   }
 });
 
@@ -69,7 +70,8 @@ router.post('/:id/leave', async (req: Request, res: Response, next: NextFunction
     } catch (_) {}
     res.json(room);
   } catch (err: any) {
-    res.status(400).json({ error: err.message });
+    const status = err.message?.toLowerCase().includes('access denied') ? 403 : 400;
+    res.status(status).json({ error: err.message });
   }
 });
 
@@ -83,7 +85,8 @@ router.post('/:id/action', validate(FocusRoomActionSchema), async (req: Request,
     } catch (_) {}
     res.json(room);
   } catch (err: any) {
-    res.status(400).json({ error: err.message });
+    const status = err.message?.toLowerCase().includes('access denied') ? 403 : 400;
+    res.status(status).json({ error: err.message });
   }
 });
 

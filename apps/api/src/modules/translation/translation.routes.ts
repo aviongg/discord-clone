@@ -13,7 +13,8 @@ router.post('/', validate(TranslateMessageSchema), async (req: Request, res: Res
     const result = await TranslationService.translateMessage(req.body, req.user!.id);
     res.json(result);
   } catch (err: any) {
-    res.status(400).json({ error: err.message });
+    const status = err.message?.toLowerCase().includes('access denied') ? 403 : 400;
+    res.status(status).json({ error: err.message });
   }
 });
 
