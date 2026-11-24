@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { useChatStore } from '../../stores/chatStore';
+import { getSocket } from '../../services/socket';
 import { MessageItem } from '../chat/MessageItem';
 import { MessageComposer } from '../chat/MessageComposer';
 import { AtSign, Users } from 'lucide-react';
@@ -14,6 +15,11 @@ export const DMChatView: React.FC<DMChatViewProps> = ({ dm }) => {
 
   useEffect(() => {
     fetchDMMessages(dm.id);
+    const socket = getSocket();
+    socket.emit('dm:join', dm.id);
+    return () => {
+      socket.emit('dm:leave', dm.id);
+    };
   }, [dm.id]);
 
   useEffect(() => {

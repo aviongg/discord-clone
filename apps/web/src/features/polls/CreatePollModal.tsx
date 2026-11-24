@@ -16,6 +16,14 @@ export const CreatePollModal: React.FC<CreatePollModalProps> = ({ channelId, onC
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeModal();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [closeModal]);
+
   const addOption = () => {
     if (options.length < 6) {
       setOptions([...options, '']);

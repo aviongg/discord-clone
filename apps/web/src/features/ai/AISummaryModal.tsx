@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useUIStore } from '../../stores/uiStore';
 import { AISummary } from '@discord-clone/shared';
 import { apiRequest } from '../../services/api';
@@ -25,6 +25,14 @@ export const AISummaryModal: React.FC<AISummaryModalProps> = ({ channelId }) => 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeModal();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [closeModal]);
 
   const handleSummarize = async () => {
     setIsLoading(true);

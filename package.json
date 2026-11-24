@@ -25,6 +25,7 @@
     "db:studio": "npm run prisma:studio --workspace=@discord-clone/api"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2"
+    "concurrently": "^9.1.2",
+    "playwright": "^1.65.1"
   }
 }

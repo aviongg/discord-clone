@@ -78,6 +78,14 @@ export function initializeSockets(httpServer: HttpServer): SocketIOServer {
       socket.leave(`channel:${channelId}`);
     });
 
+    socket.on('dm:join', (dmId: string) => {
+      socket.join(`dm:${dmId}`);
+    });
+
+    socket.on('dm:leave', (dmId: string) => {
+      socket.leave(`dm:${dmId}`);
+    });
+
     socket.on(SOCKET_EVENTS.JOIN_SERVER, (serverId: string) => {
       socket.join(`server:${serverId}`);
     });

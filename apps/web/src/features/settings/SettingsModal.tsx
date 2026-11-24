@@ -16,6 +16,14 @@ export const SettingsModal: React.FC = () => {
   const { user, logout, updateProfile } = useAuthStore();
   const { closeModal, preferredLanguage, setPreferredLanguage, theme, setTheme } = useUIStore();
 
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeModal();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [closeModal]);
+
   const [activeTab, setActiveTab] = useState<'account' | 'appearance' | 'language'>('account');
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [customStatus, setCustomStatus] = useState(user?.customStatus || '');

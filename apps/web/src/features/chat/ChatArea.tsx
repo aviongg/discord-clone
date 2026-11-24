@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
-import { Channel } from '@discord-clone/shared';
+import { Channel, SOCKET_EVENTS } from '@discord-clone/shared';
 import { useChatStore } from '../../stores/chatStore';
 import { useUIStore } from '../../stores/uiStore';
+import { getSocket } from '../../services/socket';
 import { MessageItem } from './MessageItem';
 import { MessageComposer } from './MessageComposer';
 import {
@@ -25,6 +26,11 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channel }) => {
 
   useEffect(() => {
     fetchMessages(channel.id);
+    const socket = getSocket();
+    socket.emit(SOCKET_EVENTS.JOIN_CHANNEL, channel.id);
+    return () => {
+      socket.emit(SOCKET_EVENTS.LEAVE_CHANNEL, channel.id);
+    };
   }, [channel.id]);
 
   useEffect(() => {
