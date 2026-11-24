@@ -33,6 +33,8 @@ model User {
   focusParticipants  FocusParticipant[]
   focusRoomsHosted   FocusRoom[]          @relation("FocusRoomHost")
   pollsCreated       Poll[]               @relation("PollCreator")
+  readStates         ChannelReadState[]
+  attachments        Attachment[]
 
   @@map("users")
 }
@@ -115,6 +117,7 @@ model Channel {
   category ChannelCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   messages Message[]
   polls    Poll[]
+  readStates ChannelReadState[]
 
   @@index([serverId])
   @@index([categoryId])
@@ -130,6 +133,7 @@ model DirectConversation {
 
   participants DirectParticipant[]
   messages     Message[]
+  readStates   ChannelReadState[]
 
   @@map("direct_conversations")
 }
@@ -168,6 +172,7 @@ model Message {
   replies            Message[]           @relation("MessageReplies")
   reactions          MessageReaction[]
   translations       MessageTranslationCache[]
+  attachments        Attachment[]
   poll               Poll?
 
   @@index([channelId, createdAt])
@@ -385,4 +390,40 @@ model ConversationSummary {
 
   @@index([channelId])
   @@map("conversation_summaries")
+}
+
+model Attachment {
+  id           String   @id @default(uuid())
+  messageId    String?
+  uploaderId   String
+  originalName String
+  storageName  String
+  mimeType     String
+  sizeBytes    Int
+  createdAt    DateTime @default(now())
+
+  message  Message? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  uploader User     @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@index([uploaderId])
+  @@map("attachments")
+}
+
+model ChannelReadState {
+  id                   String    @id @default(uuid())
+  userId               String
+  channelId            String?
+  directConversationId String?
+  lastReadAt           DateTime  @default(now())
+  lastReadMessageId    String?
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel            Channel?            @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  directConversation DirectConversation? @relation(fields: [directConversationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, channelId])
+  @@unique([userId, directConversationId])
+  @@index([userId])
+  @@map("channel_read_states")
 }

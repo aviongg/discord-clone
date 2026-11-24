@@ -65,6 +65,7 @@ export class ChannelService {
             sender: { select: { id: true, username: true, displayName: true } },
           },
         },
+        attachments: true,
         translations: true,
       },
     });
@@ -73,7 +74,7 @@ export class ChannelService {
   static async createChannelMessage(channelId: string, userId: string, data: SendMessageInput) {
     await this.getChannel(channelId, userId);
 
-    return prisma.message.create({
+    const message = await prisma.message.create({
       data: {
         channelId,
         senderId: userId,
@@ -96,6 +97,7 @@ export class ChannelService {
           },
         },
         reactions: true,
+        attachments: true,
         replyTo: {
           select: {
             id: true,
@@ -105,5 +107,22 @@ export class ChannelService {
         },
       },
     });
+
+    if (data.attachmentIds && data.attachmentIds.length > 0) {
+      await prisma.attachment.updateMany({
+        where: { id: { in: data.attachmentIds }, uploaderId: userId },
+        data: { messageId: message.id },
+      });
+      const attachments = await prisma.attachment.findMany({
+        where: { messageId: message.id },
+      });
+      (message as any).attachments = attachments.map(a => ({
+        ...a,
+        url: `/api/attachments/${a.id}/download`,
+        createdAt: a.createdAt.toISOString(),
+      }));
+    }
+
+    return message;
   }
 }

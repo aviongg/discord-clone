@@ -4,6 +4,7 @@ import { prisma } from '../database/prisma';
 import { SOCKET_EVENTS } from '@discord-clone/shared';
 import cookie from 'cookie';
 import { config } from '../config';
+import { setupVoiceSocket } from './voiceSocket';
 
 let ioInstance: SocketIOServer | null = null;
 
@@ -117,6 +118,9 @@ export function initializeSockets(httpServer: HttpServer): SocketIOServer {
     socket.on(SOCKET_EVENTS.FOCUS_LEAVE, (roomId: string) => {
       socket.leave(`focus:${roomId}`);
     });
+
+    // WebRTC Voice Signaling Gateway
+    setupVoiceSocket(io, socket);
 
     socket.on('disconnect', () => {
       io.emit(SOCKET_EVENTS.PRESENCE_CHANGE, {

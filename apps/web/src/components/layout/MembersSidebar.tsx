@@ -1,14 +1,22 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ServerMember } from '@discord-clone/shared';
-import { ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ShieldAlert, ShieldCheck, Search } from 'lucide-react';
 
 interface MembersSidebarProps {
   members: ServerMember[];
 }
 
 export const MembersSidebar: React.FC<MembersSidebarProps> = ({ members }) => {
-  const onlineMembers = members.filter(m => m.user.status !== 'offline');
-  const offlineMembers = members.filter(m => m.user.status === 'offline');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filtered = members.filter(m =>
+    (m.nickname || m.user.displayName || m.user.username)
+      .toLowerCase()
+      .includes(searchQuery.toLowerCase())
+  );
+
+  const onlineMembers = filtered.filter(m => m.user.status !== 'offline');
+  const offlineMembers = filtered.filter(m => m.user.status === 'offline');
 
   const renderRoleBadge = (role: string) => {
     if (role === 'OWNER') {
@@ -29,7 +37,21 @@ export const MembersSidebar: React.FC<MembersSidebarProps> = ({ members }) => {
   };
 
   return (
-    <aside className="w-[240px] h-full bg-[#2b2d31] flex flex-col p-4 select-none shrink-0 overflow-y-auto border-l border-[#202225]/40">
+    <aside className="w-[240px] h-full bg-[#2b2d31] flex flex-col p-3 select-none shrink-0 overflow-y-auto border-l border-[#202225]/40">
+      {/* Quick Member Filter Input */}
+      <div className="mb-3 px-1">
+        <div className="relative flex items-center">
+          <Search className="w-3.5 h-3.5 absolute left-2 text-[#949ba4] pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            placeholder="Filter members"
+            className="w-full h-7 pl-7 pr-2 rounded bg-[#1e1f22] text-xs text-[#dbdee1] placeholder-[#80848e] outline-none border border-transparent focus:border-[#5865f2]"
+          />
+        </div>
+      </div>
+
       {/* Online Members */}
       {onlineMembers.length > 0 && (
         <div className="mb-4">

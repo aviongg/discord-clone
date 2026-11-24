@@ -3,6 +3,7 @@ import { Server, Channel, FocusRoom } from '@discord-clone/shared';
 import { useUIStore } from '../../stores/uiStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useChatStore } from '../../stores/chatStore';
+import { useNotificationStore } from '../../stores/notificationStore';
 import { apiRequest } from '../../services/api';
 import { ServerRail } from './ServerRail';
 import { ChannelSidebar } from './ChannelSidebar';
@@ -60,6 +61,8 @@ export const AppLayout: React.FC = () => {
 
   useEffect(() => {
     loadInitialData();
+    useNotificationStore.getState().fetchUnreads();
+    useNotificationStore.getState().initNotificationSocketListeners();
   }, []);
 
   const handleSelectServer = async (server: Server | null) => {

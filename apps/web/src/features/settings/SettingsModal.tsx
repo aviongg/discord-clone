@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useAuthStore } from '../../stores/authStore';
 import { useUIStore } from '../../stores/uiStore';
+import { useNotificationStore } from '../../stores/notificationStore';
+import { playMessageSound, playDMSound } from '../../services/sound';
 import { SUPPORTED_LANGUAGES } from '@discord-clone/shared';
 import {
   X,
@@ -11,11 +13,14 @@ import {
   Camera,
   Check,
   Info,
+  Bell,
+  Volume2,
 } from 'lucide-react';
 
 export const SettingsModal: React.FC = () => {
   const { user, logout, updateProfile } = useAuthStore();
   const { closeModal, preferredLanguage, setPreferredLanguage, theme, setTheme } = useUIStore();
+  const { soundEnabled, toggleSound } = useNotificationStore();
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -25,7 +30,7 @@ export const SettingsModal: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [closeModal]);
 
-  const [activeTab, setActiveTab] = useState<'account' | 'appearance' | 'language' | 'about'>('account');
+  const [activeTab, setActiveTab] = useState<'account' | 'appearance' | 'language' | 'notifications' | 'about'>('account');
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [customStatus, setCustomStatus] = useState(user?.customStatus || '');
   const [bio, setBio] = useState(user?.bio || '');
@@ -89,6 +94,18 @@ export const SettingsModal: React.FC = () => {
           >
             <Globe className="w-4 h-4" />
             <span>Translation Language</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('notifications')}
+            className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-sm font-medium transition-colors ${
+              activeTab === 'notifications'
+                ? 'bg-[#404249] text-white'
+                : 'text-[#b5bac1] hover:bg-[#35373c] hover:text-[#dbdee1]'
+            }`}
+          >
+            <Bell className="w-4 h-4" />
+            <span>Notifications & Sounds</span>
           </button>
 
           <button
@@ -290,6 +307,60 @@ export const SettingsModal: React.FC = () => {
                     </button>
                   );
                 })}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'notifications' && (
+            <div>
+              <h2 className="text-xl font-bold text-white mb-2">Notification Settings</h2>
+              <p className="text-xs text-[#949ba4] mb-6">
+                Configure desktop sound effects, Web Audio chime synthesis, and real-time unread badges.
+              </p>
+
+              <div className="bg-[#1e1f22] rounded-xl p-6 border border-[#202225] space-y-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-sm font-semibold text-white">Enable Audio Sound Alerts</h4>
+                    <p className="text-xs text-[#949ba4] mt-0.5">
+                      Plays synthesized Web Audio chimes for incoming messages, direct messages, and voice channels.
+                    </p>
+                  </div>
+                  <button
+                    onClick={toggleSound}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                      soundEnabled ? 'bg-[#23a559]' : 'bg-[#4e5058]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        soundEnabled ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="h-[1px] bg-[#35373c]" />
+
+                <div>
+                  <h4 className="text-xs uppercase font-bold text-[#949ba4] mb-3">Sound Effects Preview</h4>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      onClick={() => playMessageSound()}
+                      className="flex items-center justify-center gap-2 p-3 rounded-lg bg-[#2b2d31] hover:bg-[#35373c] text-sm text-[#dbdee1] border border-[#35373c] transition-colors"
+                    >
+                      <Volume2 className="w-4 h-4 text-[#5865f2]" />
+                      <span>Test Message Chime</span>
+                    </button>
+                    <button
+                      onClick={() => playDMSound()}
+                      className="flex items-center justify-center gap-2 p-3 rounded-lg bg-[#2b2d31] hover:bg-[#35373c] text-sm text-[#dbdee1] border border-[#35373c] transition-colors"
+                    >
+                      <Volume2 className="w-4 h-4 text-[#23a559]" />
+                      <span>Test DM Chime</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           )}

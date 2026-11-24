@@ -152,6 +152,7 @@ export class DMService {
         reactions: {
           include: { user: { select: { id: true, username: true, displayName: true } } },
         },
+        attachments: true,
         replyTo: {
           select: {
             id: true,
@@ -198,6 +199,7 @@ export class DMService {
             },
           },
           reactions: true,
+          attachments: true,
           replyTo: {
             select: {
               id: true,
@@ -212,6 +214,21 @@ export class DMService {
         data: { updatedAt: new Date() },
       }),
     ]);
+
+    if (data.attachmentIds && data.attachmentIds.length > 0) {
+      await prisma.attachment.updateMany({
+        where: { id: { in: data.attachmentIds }, uploaderId: userId },
+        data: { messageId: message.id },
+      });
+      const attachments = await prisma.attachment.findMany({
+        where: { messageId: message.id },
+      });
+      (message as any).attachments = attachments.map(a => ({
+        ...a,
+        url: `/api/attachments/${a.id}/download`,
+        createdAt: a.createdAt.toISOString(),
+      }));
+    }
 
     return message;
   }

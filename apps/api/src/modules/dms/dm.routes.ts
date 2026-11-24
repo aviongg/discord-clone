@@ -48,6 +48,11 @@ router.post('/:id/messages', validate(SendMessageSchema), async (req: Request, r
     try {
       const io = getSocketIO();
       io.to(`dm:${dmId}`).emit(SOCKET_EVENTS.MESSAGE_NEW, message);
+      io.to(`dm:${dmId}`).emit(SOCKET_EVENTS.UNREAD_UPDATE, {
+        directConversationId: dmId,
+        messageId: message.id,
+        senderId: req.user!.id,
+      });
     } catch (_) {}
     res.status(201).json(message);
   } catch (err: any) {

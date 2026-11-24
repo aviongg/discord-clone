@@ -41,6 +41,7 @@ export class MessageService {
         reactions: {
           include: { user: { select: { id: true, username: true, displayName: true } } },
         },
+        attachments: true,
         replyTo: {
           select: {
             id: true,

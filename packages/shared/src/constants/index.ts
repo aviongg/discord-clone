@@ -11,6 +11,21 @@ export const SOCKET_EVENTS = {
   FOCUS_JOIN: 'focus:join',
   FOCUS_LEAVE: 'focus:leave',
   FOCUS_ACTION: 'focus:action',
+
+  // WebRTC Voice Channels
+  VOICE_JOIN: 'voice:join',
+  VOICE_LEAVE: 'voice:leave',
+  VOICE_PARTICIPANTS: 'voice:participants',
+  VOICE_PEER_JOINED: 'voice:peer-joined',
+  VOICE_PEER_LEFT: 'voice:peer-left',
+  VOICE_OFFER: 'voice:offer',
+  VOICE_ANSWER: 'voice:answer',
+  VOICE_ICE_CANDIDATE: 'voice:ice-candidate',
+  VOICE_STATE: 'voice:state',
+
+  // Notifications & Read States
+  UNREAD_UPDATE: 'unread:update',
+  MARK_READ: 'unread:mark-read',
   
   // Server to Client
   MESSAGE_NEW: 'message:new',

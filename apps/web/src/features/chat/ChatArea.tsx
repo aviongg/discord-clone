@@ -5,6 +5,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { getSocket } from '../../services/socket';
 import { MessageItem } from './MessageItem';
 import { MessageComposer } from './MessageComposer';
+import { SearchHeaderInput } from '../search/SearchHeaderInput';
 import {
   Hash,
   Sparkles,
@@ -56,6 +57,9 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channel }) => {
 
         {/* Header Right Action Toolbar */}
         <div className="flex items-center gap-3 text-[#b5bac1] shrink-0">
+          {/* Universal Message Search */}
+          <SearchHeaderInput serverId={channel.serverId} channelId={channel.id} />
+
           {/* AI Chat Assistant Summary Trigger */}
           <button
             onClick={() => openModal('aiSummary')}
@@ -114,7 +118,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channel }) => {
       {/* Bottom Message Input Composer */}
       <MessageComposer
         placeholder={`Message #${channel.name}`}
-        onSendMessage={(content, replyToId) => sendMessage(channel.id, content, replyToId)}
+        onSendMessage={(content, replyToId, attachmentIds) => sendMessage(channel.id, content, replyToId, attachmentIds)}
         channelId={channel.id}
       />
     </div>

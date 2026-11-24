@@ -103,6 +103,7 @@ export interface Message {
     content: string;
   } | null;
   reactions: MessageReaction[];
+  attachments?: Attachment[];
   poll?: Poll | null;
   translation?: {
     targetLanguage: string;
@@ -221,4 +222,62 @@ export interface TranslationResult {
   provider: string;
   fromCache: boolean;
   isDemoFallback?: boolean;
+}
+
+export interface Attachment {
+  id: string;
+  messageId: string;
+  originalName: string;
+  storageName: string;
+  mimeType: string;
+  sizeBytes: number;
+  url: string;
+  createdAt: string;
+}
+
+export interface VoiceParticipant {
+  socketId: string;
+  user: UserProfile;
+  channelId: string;
+  isMuted: boolean;
+  isDeafened: boolean;
+  joinedAt: string;
+}
+
+export interface VoiceState {
+  channelId: string | null;
+  channelName?: string;
+  serverId?: string;
+  serverName?: string;
+  participants: VoiceParticipant[];
+  isMuted: boolean;
+  isDeafened: boolean;
+  isConnected: boolean;
+}
+
+export interface UnreadState {
+  channelId?: string;
+  directConversationId?: string;
+  unreadCount: number;
+  lastReadAt?: string;
+}
+
+export interface SearchMessageResult {
+  id: string;
+  content: string;
+  createdAt: string;
+  channelId: string | null;
+  channelName?: string;
+  serverId: string | null;
+  serverName?: string;
+  directConversationId: string | null;
+  sender: UserProfile;
+  attachments?: Attachment[];
+}
+
+export interface SearchResponse {
+  results: SearchMessageResult[];
+  total: number;
+  page: number;
+  hasMore: boolean;
 }

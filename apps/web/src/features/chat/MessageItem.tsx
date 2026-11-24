@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Message } from '@discord-clone/shared';
+import { Message, Attachment } from '@discord-clone/shared';
 import { useAuthStore } from '../../stores/authStore';
 import { useUIStore } from '../../stores/uiStore';
 import { useChatStore } from '../../stores/chatStore';
@@ -8,11 +8,11 @@ import {
   Smile,
   Reply,
   Languages,
-  Trash2,
-  Edit2,
-  Check,
+  FileText,
+  Download,
   X,
   Globe,
+  ExternalLink,
 } from 'lucide-react';
 
 interface MessageItemProps {
@@ -26,9 +26,9 @@ export const MessageItem: React.FC<MessageItemProps> = ({ message }) => {
   const { setReplyingTo, preferredLanguage } = useUIStore();
   const { toggleReaction, translateMessage, translations } = useChatStore();
 
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showOriginal, setShowOriginal] = useState(false);
   const [isTranslating, setIsTranslating] = useState(false);
+  const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
 
   const isAuthor = user?.id === message.senderId;
   const translation = translations[message.id];
@@ -41,6 +41,12 @@ export const MessageItem: React.FC<MessageItemProps> = ({ message }) => {
     setIsTranslating(false);
   };
 
+  const formatFileSize = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
   const formattedTime = new Date(message.createdAt).toLocaleTimeString([], {
     hour: '2-digit',
     minute: '2-digit',
@@ -48,6 +54,40 @@ export const MessageItem: React.FC<MessageItemProps> = ({ message }) => {
 
   return (
     <div className="relative group flex flex-col px-4 py-1 hover:bg-[#2e3035] transition-colors rounded">
+      {/* Lightbox Image Modal */}
+      {lightboxImageUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setLightboxImageUrl(null)}
+        >
+          <div
+            className="relative max-w-4xl max-h-[90vh] flex flex-col items-center"
+            onClick={e => e.stopPropagation()}
+          >
+            <button
+              onClick={() => setLightboxImageUrl(null)}
+              className="absolute -top-10 right-0 p-1.5 text-white/70 hover:text-white"
+            >
+              <X className="w-6 h-6" />
+            </button>
+            <img
+              src={lightboxImageUrl}
+              alt="Enlarged attachment"
+              className="max-h-[85vh] max-w-full rounded object-contain shadow-2xl"
+            />
+            <a
+              href={lightboxImageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 flex items-center gap-1.5 text-xs text-[#5865f2] hover:underline"
+            >
+              <span>Open original in new tab</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        </div>
+      )}
+
       {/* Reply Reference Preview */}
       {message.replyTo && (
         <div className="flex items-center gap-1.5 text-xs text-[#b5bac1] mb-1 ml-9 pl-2 border-l-2 border-[#4e5058]">
@@ -81,38 +121,99 @@ export const MessageItem: React.FC<MessageItemProps> = ({ message }) => {
           </div>
 
           {/* Text Content */}
-          <div className="text-sm text-[#dbdee1] leading-relaxed break-words whitespace-pre-wrap mt-0.5">
-            {translation && !showOriginal ? (
-              <div className="bg-[#2b2d31] p-2 rounded border border-[#35373c] my-1">
-                <div className="flex items-center justify-between text-xs text-[#949ba4] mb-1 pb-1 border-b border-[#35373c]">
-                  <span className="flex items-center gap-1 text-[#5865f2] font-semibold">
-                    <Globe className="w-3.5 h-3.5" />
-                    Translated ({translation.targetLanguage.toUpperCase()})
-                    {translation.fromCache && ' • cached'}
-                  </span>
-                  <button
-                    onClick={() => setShowOriginal(true)}
-                    className="hover:underline text-[11px] text-[#b5bac1]"
-                  >
-                    Show Original
-                  </button>
+          {message.content && (
+            <div className="text-sm text-[#dbdee1] leading-relaxed break-words whitespace-pre-wrap mt-0.5">
+              {translation && !showOriginal ? (
+                <div className="bg-[#2b2d31] p-2 rounded border border-[#35373c] my-1">
+                  <div className="flex items-center justify-between text-xs text-[#949ba4] mb-1 pb-1 border-b border-[#35373c]">
+                    <span className="flex items-center gap-1 text-[#5865f2] font-semibold">
+                      <Globe className="w-3.5 h-3.5" />
+                      Translated ({translation.targetLanguage.toUpperCase()})
+                      {translation.fromCache && ' • cached'}
+                    </span>
+                    <button
+                      onClick={() => setShowOriginal(true)}
+                      className="hover:underline text-[11px] text-[#b5bac1]"
+                    >
+                      Show Original
+                    </button>
+                  </div>
+                  <p className="text-[#f2f3f5]">{translation.translatedText}</p>
                 </div>
-                <p className="text-[#f2f3f5]">{translation.translatedText}</p>
-              </div>
-            ) : (
-              <div>
-                {message.content}
-                {translation && showOriginal && (
-                  <button
-                    onClick={() => setShowOriginal(false)}
-                    className="ml-2 text-xs text-[#5865f2] hover:underline"
+              ) : (
+                <div>
+                  {message.content}
+                  {translation && showOriginal && (
+                    <button
+                      onClick={() => setShowOriginal(false)}
+                      className="ml-2 text-xs text-[#5865f2] hover:underline"
+                    >
+                      (Show Translated)
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* File and Image Attachments */}
+          {message.attachments && message.attachments.length > 0 && (
+            <div className="flex flex-col gap-2 mt-2">
+              {message.attachments.map(att => {
+                const isImage = att.mimeType.startsWith('image/');
+                const downloadUrl = att.url.startsWith('/') ? att.url : `/api/attachments/${att.id}/download`;
+
+                if (isImage) {
+                  return (
+                    <div key={att.id} className="relative group/att max-w-sm rounded-lg overflow-hidden border border-[#202225] bg-[#2b2d31]">
+                      <img
+                        src={downloadUrl}
+                        alt={att.originalName}
+                        onClick={() => setLightboxImageUrl(downloadUrl)}
+                        className="max-h-72 w-auto object-contain cursor-pointer hover:opacity-95 transition-opacity"
+                        loading="lazy"
+                      />
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={att.id}
+                    className="flex items-center justify-between p-3 rounded-lg bg-[#2b2d31] border border-[#202225] max-w-md"
                   >
-                    (Show Translated)
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+                    <div className="flex items-center gap-3 truncate">
+                      <div className="p-2 rounded bg-[#1e1f22] text-[#5865f2] shrink-0">
+                        <FileText className="w-6 h-6" />
+                      </div>
+                      <div className="flex flex-col truncate">
+                        <a
+                          href={downloadUrl}
+                          download={att.originalName}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-sm font-medium text-[#00a8fc] hover:underline truncate"
+                        >
+                          {att.originalName}
+                        </a>
+                        <span className="text-[11px] text-[#949ba4]">
+                          {formatFileSize(att.sizeBytes)}
+                        </span>
+                      </div>
+                    </div>
+                    <a
+                      href={downloadUrl}
+                      download={att.originalName}
+                      title="Download file"
+                      className="p-2 rounded hover:bg-[#35373c] text-[#b5bac1] hover:text-white transition-colors shrink-0 ml-2"
+                    >
+                      <Download className="w-5 h-5" />
+                    </a>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* Attached Poll */}
           {message.poll && <PollCard poll={message.poll} />}

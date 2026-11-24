@@ -35,8 +35,11 @@ export const CreateChannelSchema = z.object({
 });
 
 export const SendMessageSchema = z.object({
-  content: z.string().min(1).max(4000),
+  content: z.string().max(4000).default(''),
   replyToId: z.string().uuid().nullable().optional(),
+  attachmentIds: z.array(z.string().uuid()).optional(),
+}).refine(data => (data.content && data.content.trim().length > 0) || (data.attachmentIds && data.attachmentIds.length > 0), {
+  message: 'Message must have content or at least one attachment',
 });
 
 export const EditMessageSchema = z.object({

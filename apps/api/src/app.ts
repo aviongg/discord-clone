@@ -18,6 +18,9 @@ import { pollRouter } from './modules/polls/poll.routes';
 import { suggestionRouter } from './modules/suggestions/suggestion.routes';
 import { aiRouter } from './modules/ai/ai.routes';
 import { translationRouter } from './modules/translation/translation.routes';
+import { attachmentRouter } from './modules/attachments/attachment.routes';
+import { notificationRouter } from './modules/notifications/notification.routes';
+import { searchRouter } from './modules/search/search.routes';
 
 export function createApp(): express.Application {
   const app = express();
@@ -92,6 +95,9 @@ export function createApp(): express.Application {
   app.use('/api/suggestions', suggestionRouter);
   app.use('/api/ai', aiRouter);
   app.use('/api/translations', translationRouter);
+  app.use('/api/attachments', attachmentRouter);
+  app.use('/api/notifications', notificationRouter);
+  app.use('/api/search', searchRouter);
 
   // Global Error Handler
   app.use(errorHandler);

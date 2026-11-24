@@ -10,8 +10,8 @@ interface ChatState {
   translations: Record<string, TranslationResult>; // messageId -> translation
   fetchMessages: (channelId: string) => Promise<void>;
   fetchDMMessages: (dmId: string) => Promise<void>;
-  sendMessage: (channelId: string, content: string, replyToId?: string | null) => Promise<void>;
-  sendDMMessage: (dmId: string, content: string, replyToId?: string | null) => Promise<void>;
+  sendMessage: (channelId: string, content: string, replyToId?: string | null, attachmentIds?: string[]) => Promise<void>;
+  sendDMMessage: (dmId: string, content: string, replyToId?: string | null, attachmentIds?: string[]) => Promise<void>;
   toggleReaction: (messageId: string, emoji: string) => Promise<void>;
   translateMessage: (messageId: string, targetLanguage: string) => Promise<void>;
   initSocketListeners: () => void;
@@ -43,10 +43,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
-  sendMessage: async (channelId: string, content: string, replyToId?: string | null) => {
+  sendMessage: async (channelId: string, content: string, replyToId?: string | null, attachmentIds?: string[]) => {
     const newMessage = await apiRequest<Message>(`/api/channels/${channelId}/messages`, {
       method: 'POST',
-      body: JSON.stringify({ content, replyToId }),
+      body: JSON.stringify({ content, replyToId, attachmentIds }),
     });
 
     set(state => {
@@ -55,10 +55,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
     });
   },
 
-  sendDMMessage: async (dmId: string, content: string, replyToId?: string | null) => {
+  sendDMMessage: async (dmId: string, content: string, replyToId?: string | null, attachmentIds?: string[]) => {
     const newMessage = await apiRequest<Message>(`/api/dms/${dmId}/messages`, {
       method: 'POST',
-      body: JSON.stringify({ content, replyToId }),
+      body: JSON.stringify({ content, replyToId, attachmentIds }),
     });
 
     set(state => {

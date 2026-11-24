@@ -1,8 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 import { useChatStore } from '../../stores/chatStore';
+import { useNotificationStore } from '../../stores/notificationStore';
 import { getSocket } from '../../services/socket';
 import { MessageItem } from '../chat/MessageItem';
 import { MessageComposer } from '../chat/MessageComposer';
+import { SearchHeaderInput } from '../search/SearchHeaderInput';
 import { AtSign, Users } from 'lucide-react';
 
 interface DMChatViewProps {
@@ -15,6 +17,7 @@ export const DMChatView: React.FC<DMChatViewProps> = ({ dm }) => {
 
   useEffect(() => {
     fetchDMMessages(dm.id);
+    useNotificationStore.getState().markDMAsRead(dm.id);
     const socket = getSocket();
     socket.emit('dm:join', dm.id);
     return () => {
@@ -49,6 +52,9 @@ export const DMChatView: React.FC<DMChatViewProps> = ({ dm }) => {
             />
           )}
         </div>
+        <div className="flex items-center gap-3">
+          <SearchHeaderInput />
+        </div>
       </header>
 
       {/* Messages */}
@@ -79,7 +85,7 @@ export const DMChatView: React.FC<DMChatViewProps> = ({ dm }) => {
 
       <MessageComposer
         placeholder={`Message @${recipient?.displayName || 'User'}`}
-        onSendMessage={(content, replyToId) => sendDMMessage(dm.id, content, replyToId)}
+        onSendMessage={(content, replyToId, attachmentIds) => sendDMMessage(dm.id, content, replyToId, attachmentIds)}
       />
     </div>
   );

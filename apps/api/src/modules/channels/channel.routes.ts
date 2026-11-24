@@ -6,6 +6,7 @@ import { SendMessageSchema } from '@discord-clone/shared';
 import { getSocketIO } from '../../sockets';
 import { SOCKET_EVENTS } from '@discord-clone/shared';
 import { getParam } from '../../utils/params';
+import { getChannelVoiceParticipants } from '../../sockets/voiceSocket';
 
 const router = Router();
 
@@ -16,6 +17,17 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
     const channelId = getParam(req, 'id');
     const channel = await ChannelService.getChannel(channelId, req.user!.id);
     res.json(channel);
+  } catch (err: any) {
+    res.status(403).json({ error: err.message });
+  }
+});
+
+router.get('/:id/voice-participants', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const channelId = getParam(req, 'id');
+    await ChannelService.getChannel(channelId, req.user!.id);
+    const participants = getChannelVoiceParticipants(channelId);
+    res.json(participants);
   } catch (err: any) {
     res.status(403).json({ error: err.message });
   }
@@ -41,6 +53,13 @@ router.post('/:id/messages', validate(SendMessageSchema), async (req: Request, r
     try {
       const io = getSocketIO();
       io.to(`channel:${channelId}`).emit(SOCKET_EVENTS.MESSAGE_NEW, message);
+      const ch = await ChannelService.getChannel(channelId, req.user!.id);
+      io.to(`server:${ch.serverId}`).emit(SOCKET_EVENTS.UNREAD_UPDATE, {
+        channelId,
+        serverId: ch.serverId,
+        messageId: message.id,
+        senderId: req.user!.id,
+      });
     } catch (_) {}
 
     res.status(201).json(message);
