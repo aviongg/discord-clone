@@ -5,7 +5,7 @@ import { createApp } from '../src/app';
 const app = createApp();
 
 describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests', () => {
-  let sulemanCookie: string;
+  let snehaCookie: string;
   let outsiderCookie: string;
   let privateServerId: string;
   let privateChannelId: string;
@@ -18,13 +18,13 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
   let privateSuggestionId: string;
 
   beforeAll(async () => {
-    // 1. Log in Suleman (Legitimate member/owner)
-    const sulemanRes = await request(app).post('/api/auth/login').send({
-      emailOrUsername: 'suleman',
+    // 1. Log in Sneha (Legitimate member/owner)
+    const snehaRes = await request(app).post('/api/auth/login').send({
+      emailOrUsername: 'sneha',
       password: 'demo1234',
     });
-    expect(sulemanRes.status).toBe(200);
-    sulemanCookie = sulemanRes.headers['set-cookie'][0];
+    expect(snehaRes.status).toBe(200);
+    snehaCookie = snehaRes.headers['set-cookie'][0];
 
     // 2. Register/Login Outsider (Attacker without access to private server)
     const outsiderUsername = `outsider_${Date.now()}`;
@@ -37,38 +37,38 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
     expect(outsiderRes.status).toBe(201);
     outsiderCookie = outsiderRes.headers['set-cookie'][0];
 
-    // 3. Suleman creates an isolated private server
+    // 3. Sneha creates an isolated private server
     const serverRes = await request(app)
       .post('/api/servers')
-      .set('Cookie', sulemanCookie)
+      .set('Cookie', snehaCookie)
       .send({
-        name: 'Suleman Isolated Security Lab',
+        name: 'Sneha Isolated Security Lab',
         description: 'Restricted research server for authorization testing',
       });
     expect(serverRes.status).toBe(201);
     privateServerId = serverRes.body.id;
     privateChannelId = serverRes.body.channels[0].id;
 
-    // 4. Suleman sends a secret message
+    // 4. Sneha sends a secret message
     const msgRes = await request(app)
       .post(`/api/channels/${privateChannelId}/messages`)
-      .set('Cookie', sulemanCookie)
+      .set('Cookie', snehaCookie)
       .send({ content: 'Top secret architectural decision' });
     expect(msgRes.status).toBe(201);
     privateMessageId = msgRes.body.id;
 
-    // 5. Suleman creates a private Focus Room
+    // 5. Sneha creates a private Focus Room
     const focusRes = await request(app)
       .post(`/api/focus-rooms/server/${privateServerId}`)
-      .set('Cookie', sulemanCookie)
+      .set('Cookie', snehaCookie)
       .send({ name: 'Classified Sprint Room' });
     expect(focusRes.status).toBe(201);
     privateFocusRoomId = focusRes.body.id;
 
-    // 6. Suleman creates a private Poll
+    // 6. Sneha creates a private Poll
     const pollRes = await request(app)
       .post(`/api/polls/channel/${privateChannelId}`)
-      .set('Cookie', sulemanCookie)
+      .set('Cookie', snehaCookie)
       .send({
         question: 'Should architecture remain strictly modular?',
         options: ['Yes, absolutely', 'No, monolithic'],
@@ -78,14 +78,14 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
     pollOptionA = pollRes.body.options[0].id;
     pollOptionB = pollRes.body.options[1].id;
 
-    // 7. Suleman creates a DM with sneha
-    const snehaLookup = await request(app).get('/api/friends').set('Cookie', sulemanCookie);
-    const snehaId = snehaLookup.body?.[0]?.friendId || snehaLookup.body?.[0]?.user?.id;
-    if (snehaId) {
+    // 7. Sneha creates a DM with jordan
+    const friendLookup = await request(app).get('/api/friends').set('Cookie', snehaCookie);
+    const friendId = friendLookup.body?.[0]?.friendId || friendLookup.body?.[0]?.user?.id;
+    if (friendId) {
       const dmRes = await request(app)
         .post('/api/dms')
-        .set('Cookie', sulemanCookie)
-        .send({ recipientId: snehaId });
+        .set('Cookie', snehaCookie)
+        .send({ recipientId: friendId });
       dmConversationId = dmRes.body.id;
     }
   });
@@ -148,7 +148,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
     it('Records single vote and updates total count', async () => {
       const res = await request(app)
         .post(`/api/polls/${privatePollId}/vote`)
-        .set('Cookie', sulemanCookie)
+        .set('Cookie', snehaCookie)
         .send({ optionId: pollOptionA });
       expect(res.status).toBe(200);
       expect(res.body.totalVotes).toBe(1);
@@ -158,7 +158,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
     it('Toggles off vote when voting for the same option again (concurrency/toggle behavior)', async () => {
       const res = await request(app)
         .post(`/api/polls/${privatePollId}/vote`)
-        .set('Cookie', sulemanCookie)
+        .set('Cookie', snehaCookie)
         .send({ optionId: pollOptionA });
       expect(res.status).toBe(200);
       expect(res.body.totalVotes).toBe(0);
@@ -169,13 +169,13 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
       // Vote option A first
       await request(app)
         .post(`/api/polls/${privatePollId}/vote`)
-        .set('Cookie', sulemanCookie)
+        .set('Cookie', snehaCookie)
         .send({ optionId: pollOptionA });
 
       // Switch to option B
       const res = await request(app)
         .post(`/api/polls/${privatePollId}/vote`)
-        .set('Cookie', sulemanCookie)
+        .set('Cookie', snehaCookie)
         .send({ optionId: pollOptionB });
       expect(res.status).toBe(200);
       expect(res.body.totalVotes).toBe(1);
@@ -185,7 +185,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
     it('Never exposes individual voter hashes or user IDs in public response', async () => {
       const res = await request(app)
         .get(`/api/polls/${privatePollId}`)
-        .set('Cookie', sulemanCookie);
+        .set('Cookie', snehaCookie);
       expect(res.status).toBe(200);
       expect(res.body.votes).toBeUndefined();
       expect(res.body.voterHash).toBeUndefined();
@@ -197,7 +197,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
     it('Submits anonymous suggestion without exposing user identity in return payload', async () => {
       const res = await request(app)
         .post(`/api/suggestions/server/${privateServerId}`)
-        .set('Cookie', sulemanCookie)
+        .set('Cookie', snehaCookie)
         .send({
           title: 'Improve library documentation',
           description: 'Add KaTeX formula rendering to discussion channels',
@@ -213,7 +213,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
       // 1st Upvote
       const upvote1 = await request(app)
         .post(`/api/suggestions/${privateSuggestionId}/upvote`)
-        .set('Cookie', sulemanCookie);
+        .set('Cookie', snehaCookie);
       expect(upvote1.status).toBe(200);
       expect(upvote1.body.upvotesCount).toBe(1);
       expect(upvote1.body.userHasUpvoted).toBe(true);
@@ -221,7 +221,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
       // 2nd Upvote (toggles off)
       const upvote2 = await request(app)
         .post(`/api/suggestions/${privateSuggestionId}/upvote`)
-        .set('Cookie', sulemanCookie);
+        .set('Cookie', snehaCookie);
       expect(upvote2.status).toBe(200);
       expect(upvote2.body.upvotesCount).toBe(0);
       expect(upvote2.body.userHasUpvoted).toBe(false);
@@ -234,14 +234,14 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
     it('Translates message and populates database cache', async () => {
       const msgRes = await request(app)
         .post(`/api/channels/${privateChannelId}/messages`)
-        .set('Cookie', sulemanCookie)
+        .set('Cookie', snehaCookie)
         .send({ content: 'hello' });
       testMsgId = msgRes.body.id;
 
       // 1st request (uncached)
       const trans1 = await request(app)
         .post('/api/translations')
-        .set('Cookie', sulemanCookie)
+        .set('Cookie', snehaCookie)
         .send({ messageId: testMsgId, targetLanguage: 'fr' });
       expect(trans1.status).toBe(200);
       expect(trans1.body.fromCache).toBe(false);
@@ -250,7 +250,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
       // 2nd request (cached)
       const trans2 = await request(app)
         .post('/api/translations')
-        .set('Cookie', sulemanCookie)
+        .set('Cookie', snehaCookie)
         .send({ messageId: testMsgId, targetLanguage: 'fr' });
       expect(trans2.status).toBe(200);
       expect(trans2.body.fromCache).toBe(true);
@@ -261,7 +261,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
       // Edit the message
       const editRes = await request(app)
         .patch(`/api/messages/${testMsgId}`)
-        .set('Cookie', sulemanCookie)
+        .set('Cookie', snehaCookie)
         .send({ content: 'welcome' });
       expect(editRes.status).toBe(200);
       expect(editRes.body.isEdited).toBe(true);
@@ -269,7 +269,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
       // Subsequent translation request should NOT return stale cached "bonjour"
       const trans3 = await request(app)
         .post('/api/translations')
-        .set('Cookie', sulemanCookie)
+        .set('Cookie', snehaCookie)
         .send({ messageId: testMsgId, targetLanguage: 'fr' });
       expect(trans3.status).toBe(200);
       expect(trans3.body.fromCache).toBe(false);
@@ -281,7 +281,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
     it('Starts 25m Focus session with server-calculated endsAt', async () => {
       const res = await request(app)
         .post(`/api/focus-rooms/${privateFocusRoomId}/action`)
-        .set('Cookie', sulemanCookie)
+        .set('Cookie', snehaCookie)
         .send({ action: 'START', phase: 'FOCUS', durationMinutes: 25 });
       expect(res.status).toBe(200);
       expect(res.body.phase).toBe('FOCUS');
@@ -292,7 +292,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
     it('Pauses session and preserves exact remaining seconds', async () => {
       const res = await request(app)
         .post(`/api/focus-rooms/${privateFocusRoomId}/action`)
-        .set('Cookie', sulemanCookie)
+        .set('Cookie', snehaCookie)
         .send({ action: 'PAUSE' });
       expect(res.status).toBe(200);
       expect(res.body.isPaused).toBe(true);
@@ -302,7 +302,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
     it('Resumes session and recalculates future endsAt', async () => {
       const res = await request(app)
         .post(`/api/focus-rooms/${privateFocusRoomId}/action`)
-        .set('Cookie', sulemanCookie)
+        .set('Cookie', snehaCookie)
         .send({ action: 'RESUME' });
       expect(res.status).toBe(200);
       expect(res.body.isPaused).toBe(false);
@@ -312,7 +312,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
     it('Resets session back to IDLE state', async () => {
       const res = await request(app)
         .post(`/api/focus-rooms/${privateFocusRoomId}/action`)
-        .set('Cookie', sulemanCookie)
+        .set('Cookie', snehaCookie)
         .send({ action: 'RESET' });
       expect(res.status).toBe(200);
       expect(res.body.phase).toBe('IDLE');

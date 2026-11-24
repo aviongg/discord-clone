@@ -29,7 +29,7 @@ describe('Discord Clone API Integration Tests', () => {
 
   it('POST /api/auth/login rejects invalid credentials', async () => {
     const res = await request(app).post('/api/auth/login').send({
-      emailOrUsername: 'suleman',
+      emailOrUsername: 'sneha',
       password: 'wrongpassword',
     });
     expect(res.status).toBe(401);
@@ -37,11 +37,11 @@ describe('Discord Clone API Integration Tests', () => {
 
   it('POST /api/auth/login succeeds with seeded user and returns cookie', async () => {
     const res = await request(app).post('/api/auth/login').send({
-      emailOrUsername: 'suleman',
+      emailOrUsername: 'sneha',
       password: 'demo1234',
     });
     expect(res.status).toBe(200);
-    expect(res.body.user.username).toBe('suleman');
+    expect(res.body.user.username).toBe('sneha');
     expect(res.headers['set-cookie']).toBeDefined();
     authCookie = res.headers['set-cookie'][0];
   });
@@ -49,7 +49,7 @@ describe('Discord Clone API Integration Tests', () => {
   it('GET /api/auth/me returns current user with cookie', async () => {
     const res = await request(app).get('/api/auth/me').set('Cookie', authCookie);
     expect(res.status).toBe(200);
-    expect(res.body.user.username).toBe('suleman');
+    expect(res.body.user.username).toBe('sneha');
   });
 
   it('GET /api/servers returns user servers', async () => {

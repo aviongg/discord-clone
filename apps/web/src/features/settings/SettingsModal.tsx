@@ -10,6 +10,7 @@ import {
   LogOut,
   Camera,
   Check,
+  Info,
 } from 'lucide-react';
 
 export const SettingsModal: React.FC = () => {
@@ -24,7 +25,7 @@ export const SettingsModal: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [closeModal]);
 
-  const [activeTab, setActiveTab] = useState<'account' | 'appearance' | 'language'>('account');
+  const [activeTab, setActiveTab] = useState<'account' | 'appearance' | 'language' | 'about'>('account');
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [customStatus, setCustomStatus] = useState(user?.customStatus || '');
   const [bio, setBio] = useState(user?.bio || '');
@@ -88,6 +89,18 @@ export const SettingsModal: React.FC = () => {
           >
             <Globe className="w-4 h-4" />
             <span>Translation Language</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('about')}
+            className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-sm font-medium transition-colors ${
+              activeTab === 'about'
+                ? 'bg-[#404249] text-white'
+                : 'text-[#b5bac1] hover:bg-[#35373c] hover:text-[#dbdee1]'
+            }`}
+          >
+            <Info className="w-4 h-4" />
+            <span>About & Credits</span>
           </button>
 
           <div className="h-[1px] bg-[#35373c] my-2" />
@@ -277,6 +290,67 @@ export const SettingsModal: React.FC = () => {
                     </button>
                   );
                 })}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'about' && (
+            <div>
+              <h2 className="text-xl font-bold text-white mb-2">Project Attribution & Credits</h2>
+              <p className="text-xs text-[#949ba4] mb-6">
+                Official academic project details, developer attribution, and repository information.
+              </p>
+
+              <div className="bg-[#1e1f22] rounded-xl p-6 border border-[#202225] space-y-5">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 bg-[#5865f2] rounded-2xl flex items-center justify-center text-white font-bold text-lg shadow-md">
+                    DC
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-white">Discord Clone</h3>
+                    <p className="text-xs text-[#949ba4]">Full-Stack Communication & Collaborative Productivity Platform</p>
+                  </div>
+                </div>
+
+                <div className="h-[1px] bg-[#35373c]" />
+
+                <div className="space-y-4">
+                  <div>
+                    <div className="text-xs uppercase font-bold text-[#949ba4]">Sole Student Developer</div>
+                    <div className="text-base font-semibold text-white mt-0.5">Developed by Sneha Ali</div>
+                  </div>
+
+                  <div>
+                    <div className="text-xs uppercase font-bold text-[#949ba4]">Project Category</div>
+                    <div className="text-sm font-medium text-[#dbdee1] mt-0.5">University Full-Stack Application Project</div>
+                  </div>
+
+                  <div>
+                    <div className="text-xs uppercase font-bold text-[#949ba4]">Application Description</div>
+                    <div className="text-sm text-[#dbdee1] mt-0.5">Discord-Inspired Communication & Productivity Platform</div>
+                  </div>
+
+                  <div>
+                    <div className="text-xs uppercase font-bold text-[#949ba4]">Official GitHub Repository</div>
+                    <a
+                      href="https://github.com/aviongg/discord-clone"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm text-[#5865f2] hover:underline font-mono mt-0.5 inline-block"
+                    >
+                      https://github.com/aviongg/discord-clone
+                    </a>
+                  </div>
+
+                  <div>
+                    <div className="text-xs uppercase font-bold text-[#949ba4]">Final Deadline</div>
+                    <div className="text-sm text-[#dbdee1] mt-0.5">December 10, 2026</div>
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-lg bg-[#2b2d31] border border-[#35373c] text-xs text-[#949ba4] leading-relaxed">
+                  <strong className="text-white">Academic Notice:</strong> This project is an unofficial academic software development submission for university evaluation. It is not affiliated with, sponsored by, or endorsed by Discord Inc. The GitHub account <code className="text-[#dbdee1]">aviongg</code> is used strictly for repository hosting and development management.
+                </div>
               </div>
             </div>
           )}

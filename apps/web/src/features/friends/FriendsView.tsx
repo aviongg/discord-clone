@@ -122,7 +122,7 @@ export const FriendsView: React.FC = () => {
           <div>
             <h2 className="text-base font-bold uppercase text-white mb-2">Add Friend</h2>
             <p className="text-xs text-[#949ba4] mb-4">
-              You can add friends with their Discord username (e.g. <code>sneha</code>, <code>suleman</code>, <code>alex</code>).
+              You can add friends with their Discord username (e.g. <code>sneha</code>, <code>jordan</code>, <code>alex</code>).
             </p>
 
             <form onSubmit={handleSendRequest} className="relative max-w-xl">

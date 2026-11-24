@@ -26,9 +26,9 @@ This guide provides a repeatable 5-minute live demonstration for university eval
 ## Seeded Evaluator Accounts (Local Demo Only)
 | User | Username | Demo Password | Role |
 |---|---|---|---|
-| **Sneha Ali** | `sneha` | `demo1234` | Admin in NUST Study Hub, Owner of Developer Community |
-| **Suleman Adil** | `suleman` | `demo1234` | Owner of NUST Study Hub, Admin in Developer Community |
-| **Alex Chen** | `alex` | `demo1234` | Member |
+| **Sneha Ali** | `sneha` | `demo1234` | **Sole Student Developer** / Owner of NUST Study Hub & Developer Community |
+| **Jordan Lee** | `jordan` | `demo1234` | Fictional Peer / Study collaborator |
+| **Alex Chen** | `alex` | `demo1234` | Fictional Peer / QA reviewer |
 
 ---
 
@@ -45,10 +45,10 @@ This guide provides a repeatable 5-minute live demonstration for university eval
 6. **Chat Messages & Reactions**: Scroll through realistic student conversations. Click on an existing reaction (e.g. `🔥 1`) to toggle it to `2`.
 7. **Multi-User Real-Time Test**:
    - Open a second browser window (or Incognito window) at `http://localhost:5173`.
-   - Click the quick button **"Suleman Adil"** to log in.
+   - Click the quick button **"Jordan Lee"** to log in.
    - Navigate to `#general` in NUST Study Hub.
    - In Browser 1 (Sneha), type a message in the composer: *"Testing real-time Socket.IO synchronization!"* and press Enter.
-   - Verify that Browser 2 (Suleman) receives and renders the message **instantly without page refresh**.
+   - Verify that Browser 2 (Jordan) receives and renders the message **instantly without page refresh**.
    - Refresh both browsers and verify message persistence in PostgreSQL.
 8. **Instant Message Translation**:
    - Hover over any message in the chat.

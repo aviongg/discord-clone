@@ -15,16 +15,16 @@ async function testMultiUser() {
   await page1.waitForTimeout(500);
   console.log('✓ User 1 (Sneha) logged in and opened #general');
 
-  // User 2: Suleman
+  // User 2: Jordan Lee (fictional peer demo account)
   const context2 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page2 = await context2.newPage();
   await page2.goto('http://localhost:5173');
   await page2.waitForLoadState('networkidle');
-  await page2.click('text="Suleman Adil"');
+  await page2.click('text="Jordan Lee"');
   await page2.waitForSelector('text="NUST Study Hub"', { timeout: 10000 });
   await page2.click('text="general"');
   await page2.waitForTimeout(500);
-  console.log('✓ User 2 (Suleman) logged in in separate session and opened #general');
+  console.log('✓ User 2 (Jordan) logged in in separate session and opened #general');
 
   // Multi-user Real-Time Message Test
   const testMessageText = `Live Real-time Socket Test at ${Date.now()}`;

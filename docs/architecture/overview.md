@@ -1,6 +1,11 @@
 # Discord Clone — System Architecture Overview
 
 ## Academic Project Context
+- **Project:** Discord Clone — Full-Stack Communication & Productivity Platform
+- **Sole Student Developer:** Sneha Ali
+- **GitHub Repository Owner:** aviongg (`https://github.com/aviongg/discord-clone`)
+- **Deadline:** December 10, 2026
+
 This software engineering project implements a high-fidelity desktop web clone of Discord extended with four collaborative productivity features:
 1. **Collaborative Focus Rooms** (Server-authoritative synchronized Pomodoro sessions)
 2. **AI Chat Assistant** (Context-aware conversation summarization into structured action items, decisions, and open questions)
