@@ -1,0 +1,388 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  email        String   @unique
+  passwordHash String
+  displayName  String
+  avatar       String?
+  status       String   @default("online")
+  customStatus String?
+  bannerColor  String?
+  bio          String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions           Session[]
+  serverMembers      ServerMember[]
+  ownedServers       Server[]             @relation("ServerOwner")
+  sentMessages       Message[]            @relation("SenderMessages")
+  reactions          MessageReaction[]
+  directParticipants DirectParticipant[]
+  sentRequests       FriendRequest[]      @relation("SentFriendRequests")
+  receivedRequests   FriendRequest[]      @relation("ReceivedFriendRequests")
+  friendshipsAsUser  Friendship[]         @relation("UserFriendships")
+  friendshipsAsFriend Friendship[]        @relation("FriendFriendships")
+  focusParticipants  FocusParticipant[]
+  focusRoomsHosted   FocusRoom[]          @relation("FocusRoomHost")
+  pollsCreated       Poll[]               @relation("PollCreator")
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Server {
+  id          String   @id @default(uuid())
+  name        String
+  icon        String?
+  description String?
+  ownerId     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner       User              @relation("ServerOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members     ServerMember[]
+  categories  ChannelCategory[]
+  channels    Channel[]
+  focusRooms  FocusRoom[]
+  suggestions Suggestion[]
+
+  @@index([ownerId])
+  @@map("servers")
+}
+
+model ServerMember {
+  id        String   @id @default(uuid())
+  serverId  String
+  userId    String
+  role      String   @default("MEMBER")
+  nickname  String?
+  joinedAt  DateTime @default(now())
+
+  server Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([serverId, userId])
+  @@index([serverId])
+  @@index([userId])
+  @@map("server_members")
+}
+
+model ChannelCategory {
+  id       String @id @default(uuid())
+  serverId String
+  name     String
+  position Int    @default(0)
+
+  server   Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  channels Channel[]
+
+  @@index([serverId])
+  @@map("channel_categories")
+}
+
+model Channel {
+  id         String   @id @default(uuid())
+  serverId   String
+  categoryId String?
+  name       String
+  type       String   @default("TEXT")
+  topic      String?
+  position   Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  server   Server           @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  category ChannelCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  messages Message[]
+  polls    Poll[]
+
+  @@index([serverId])
+  @@index([categoryId])
+  @@map("channels")
+}
+
+model DirectConversation {
+  id        String   @id @default(uuid())
+  isGroup   Boolean  @default(false)
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  participants DirectParticipant[]
+  messages     Message[]
+
+  @@map("direct_conversations")
+}
+
+model DirectParticipant {
+  id             String   @id @default(uuid())
+  conversationId String
+  userId         String
+  joinedAt       DateTime @default(now())
+
+  conversation DirectConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([conversationId])
+  @@index([userId])
+  @@map("direct_participants")
+}
+
+model Message {
+  id                   String   @id @default(uuid())
+  channelId            String?
+  directConversationId String?
+  senderId             String
+  content              String
+  originalContent      String?
+  isEdited             Boolean  @default(false)
+  replyToId            String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  channel            Channel?            @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  directConversation DirectConversation? @relation(fields: [directConversationId], references: [id], onDelete: Cascade)
+  sender             User                @relation("SenderMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  replyTo            Message?            @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies            Message[]           @relation("MessageReplies")
+  reactions          MessageReaction[]
+  translations       MessageTranslationCache[]
+  poll               Poll?
+
+  @@index([channelId, createdAt])
+  @@index([directConversationId, createdAt])
+  @@index([senderId])
+  @@map("messages")
+}
+
+model MessageReaction {
+  id        String   @id @default(uuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
+  @@map("message_reactions")
+}
+
+model Friendship {
+  id        String   @id @default(uuid())
+  userId    String
+  friendId  String
+  status    String   @default("ACCEPTED")
+  createdAt DateTime @default(now())
+
+  user   User @relation("UserFriendships", fields: [userId], references: [id], onDelete: Cascade)
+  friend User @relation("FriendFriendships", fields: [friendId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, friendId])
+  @@index([userId])
+  @@index([friendId])
+  @@map("friendships")
+}
+
+model FriendRequest {
+  id         String   @id @default(uuid())
+  senderId   String
+  receiverId String
+  status     String   @default("PENDING")
+  createdAt  DateTime @default(now())
+
+  sender   User @relation("SentFriendRequests", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("ReceivedFriendRequests", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([senderId, receiverId])
+  @@index([senderId])
+  @@index([receiverId])
+  @@map("friend_requests")
+}
+
+model FocusRoom {
+  id                     String   @id @default(uuid())
+  serverId               String
+  name                   String
+  description            String?
+  hostId                 String
+  phase                  String   @default("IDLE")
+  durationSeconds        Int      @default(1500)
+  remainingSeconds       Int      @default(1500)
+  isPaused               Boolean  @default(false)
+  startedAt              DateTime?
+  endsAt                 DateTime?
+  completedSessionsCount Int      @default(0)
+  createdAt              DateTime @default(now())
+
+  server       Server             @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  host         User               @relation("FocusRoomHost", fields: [hostId], references: [id], onDelete: Cascade)
+  participants FocusParticipant[]
+  sessions     FocusSession[]
+
+  @@index([serverId])
+  @@index([hostId])
+  @@map("focus_rooms")
+}
+
+model FocusParticipant {
+  id       String   @id @default(uuid())
+  roomId   String
+  userId   String
+  joinedAt DateTime @default(now())
+
+  room FocusRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@index([roomId])
+  @@index([userId])
+  @@map("focus_participants")
+}
+
+model FocusSession {
+  id              String   @id @default(uuid())
+  roomId          String
+  phase           String
+  durationMinutes Int
+  completedAt     DateTime @default(now())
+
+  room FocusRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+  @@map("focus_sessions")
+}
+
+model Poll {
+  id        String    @id @default(uuid())
+  channelId String
+  messageId String?   @unique
+  creatorId String
+  question  String
+  isClosed  Boolean   @default(false)
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+
+  channel Channel      @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  message Message?     @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  creator User         @relation("PollCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  options PollOption[]
+  votes   PollVote[]
+
+  @@index([channelId])
+  @@index([creatorId])
+  @@map("polls")
+}
+
+model PollOption {
+  id     String @id @default(uuid())
+  pollId String
+  text   String
+
+  poll  Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes PollVote[]
+
+  @@index([pollId])
+  @@map("poll_options")
+}
+
+model PollVote {
+  id        String   @id @default(uuid())
+  pollId    String
+  optionId  String
+  voterHash String
+  createdAt DateTime @default(now())
+
+  poll   Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  option PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, voterHash])
+  @@index([pollId])
+  @@index([optionId])
+  @@map("poll_votes")
+}
+
+model Suggestion {
+  id          String   @id @default(uuid())
+  serverId    String
+  authorHash  String
+  title       String
+  description String
+  status      String   @default("OPEN")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  server Server           @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  votes  SuggestionVote[]
+
+  @@index([serverId])
+  @@map("suggestions")
+}
+
+model SuggestionVote {
+  id           String   @id @default(uuid())
+  suggestionId String
+  voterHash    String
+  createdAt    DateTime @default(now())
+
+  suggestion Suggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+
+  @@unique([suggestionId, voterHash])
+  @@index([suggestionId])
+  @@map("suggestion_votes")
+}
+
+model MessageTranslationCache {
+  id             String   @id @default(uuid())
+  messageId      String
+  sourceLanguage String
+  targetLanguage String
+  originalText   String
+  translatedText String
+  provider       String
+  createdAt      DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, targetLanguage])
+  @@index([messageId])
+  @@map("message_translations")
+}
+
+model ConversationSummary {
+  id                  String   @id @default(uuid())
+  channelId           String
+  messageRange        Int
+  overview            String
+  keyDiscussionPoints String
+  importantDecisions  String
+  actionItems         String
+  openQuestions       String
+  createdAt           DateTime @default(now())
+
+  @@index([channelId])
+  @@map("conversation_summaries")
+}
