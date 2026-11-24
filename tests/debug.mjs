@@ -3,6 +3,8 @@ import { chromium } from 'playwright';
 async function debug() {
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
+  page.on('request', req => console.log('REQ:', req.method(), req.url()));
+  page.on('response', res => console.log('RES:', res.status(), res.url()));
   page.on('console', msg => console.log('BROWSER LOG:', msg.type(), msg.text()));
   page.on('pageerror', err => console.log('BROWSER ERROR:', err.message));
 
