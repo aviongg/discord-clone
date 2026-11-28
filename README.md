@@ -130,7 +130,7 @@ The application is served through XAMPP Apache, with Node.js and PostgreSQL as s
 
 | User | Username | Email | Role / Profile |
 |---|---|---|---|
-| **Sneha Ali** | `sneha` | `sneha@demo.local` | **Sole Student Developer** / Owner of NUST Study Hub & Developer Community |
+| **Sneha Ali** | `sneha` | `sneha@demo.local` | **Sole Student Developer** / Owner of TUF Study Hub & Developer Community |
 | **Jordan Lee** | `jordan` | `jordan@demo.local` | Fictional Peer / Study collaborator |
 | **Alex Chen** | `alex` | `alex@demo.local` | Fictional Peer / QA reviewer |
 | *Maya Patel* | `maya` | `maya@demo.local` | Fictional Community Member / Algorithms TA |

@@ -85,7 +85,7 @@ Write-Host "`n🔒 [4/6] Checking Apache httpd.conf include status..." -Foregrou
 $httpdText = Get-Content $HttpdConf -Raw
 $includeDirective = "Include conf/extra/httpd-discord-clone.conf"
 
-if ($httpdText -notmatch [regex]::Escape($includeDirective)) {
+if (-not $httpdText.Contains($includeDirective)) {
     Write-Host "  → Adding dedicated Include directive to httpd.conf with backup..." -ForegroundColor Yellow
     Copy-Item -Path $HttpdConf -Destination $HttpdConfBackup -Force
     

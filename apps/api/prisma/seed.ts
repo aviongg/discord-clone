@@ -93,37 +93,46 @@ async function main() {
     create: { userId: sneha.id, friendId: alex.id, status: 'ACCEPTED' },
   });
 
-  // 3. Seed Server: NUST Study Hub
+  // 3. Seed Server: TUF Study Hub
   let nustServer = await prisma.server.findFirst({
-    where: { name: 'NUST Study Hub' },
+    where: { name: 'TUF Study Hub' },
   });
 
   if (!nustServer) {
-    nustServer = await prisma.server.create({
-      data: {
-        name: 'NUST Study Hub',
-        description: 'Collaborative academic study group for computer science & software engineering.',
-        icon: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=150',
-        ownerId: sneha.id,
-        members: {
-          create: [
-            { userId: sneha.id, role: 'OWNER' },
-            { userId: jordan.id, role: 'MEMBER' },
-            { userId: alex.id, role: 'MEMBER' },
-          ],
+    // Check if legacy 'NUST Study Hub' exists and rename it
+    const legacyServer = await prisma.server.findFirst({ where: { name: 'NUST Study Hub' } });
+    if (legacyServer) {
+      nustServer = await prisma.server.update({
+        where: { id: legacyServer.id },
+        data: { name: 'TUF Study Hub' },
+      });
+    } else {
+      nustServer = await prisma.server.create({
+        data: {
+          name: 'TUF Study Hub',
+          description: 'Collaborative academic study group for computer science & software engineering.',
+          icon: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=150',
+          ownerId: sneha.id,
+          members: {
+            create: [
+              { userId: sneha.id, role: 'OWNER' },
+              { userId: jordan.id, role: 'MEMBER' },
+              { userId: alex.id, role: 'MEMBER' },
+            ],
+          },
+          categories: {
+            create: [
+              { name: 'INFORMATION', position: 0 },
+              { name: 'GENERAL', position: 1 },
+              { name: 'ACADEMICS', position: 2 },
+              { name: 'FOCUS ROOMS', position: 3 },
+              { name: 'VOICE CHANNELS', position: 4 },
+            ],
+          },
         },
-        categories: {
-          create: [
-            { name: 'INFORMATION', position: 0 },
-            { name: 'GENERAL', position: 1 },
-            { name: 'ACADEMICS', position: 2 },
-            { name: 'FOCUS ROOMS', position: 3 },
-            { name: 'VOICE CHANNELS', position: 4 },
-          ],
-        },
-      },
-      include: { categories: true },
-    });
+        include: { categories: true },
+      });
+    }
   } else {
     await prisma.server.update({
       where: { id: nustServer.id },
@@ -156,7 +165,7 @@ async function main() {
 
   // Create Channels for NUST Study Hub
   const channelDefinitions = [
-    { name: 'welcome', type: 'TEXT', topic: 'Welcome to NUST Study Hub! Please review our rules.', categoryId: catMap['INFORMATION'], position: 0 },
+    { name: 'welcome', type: 'TEXT', topic: 'Welcome to TUF Study Hub! Please review our rules.', categoryId: catMap['INFORMATION'], position: 0 },
     { name: 'announcements', type: 'TEXT', topic: 'Important course announcements and deadlines.', categoryId: catMap['INFORMATION'], position: 1 },
     { name: 'rules', type: 'TEXT', topic: 'Community standards and code of conduct.', categoryId: catMap['INFORMATION'], position: 2 },
     { name: 'general', type: 'TEXT', topic: 'General discussion for campus updates & tech banter.', categoryId: catMap['GENERAL'], position: 0 },
@@ -245,7 +254,7 @@ async function main() {
         data: {
           channelId: generalChannel.id,
           senderId: sneha.id,
-          content: 'Hey everyone! Welcome to NUST Study Hub. The full-stack Discord clone architecture sprint is live!',
+          content: 'Hey everyone! Welcome to TUF Study Hub. The full-stack Discord clone architecture sprint is live!',
           createdAt: new Date(Date.now() - 3600000 * 4),
         },
       });

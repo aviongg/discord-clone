@@ -10,7 +10,7 @@ async function testMultiUser() {
   await page1.goto('http://localhost:5173');
   await page1.waitForLoadState('networkidle');
   await page1.click('text="Sneha Ali"');
-  await page1.waitForSelector('text="NUST Study Hub"', { timeout: 10000 });
+  await page1.waitForSelector('text="TUF Study Hub"', { timeout: 10000 });
   await page1.click('text="general"');
   await page1.waitForTimeout(500);
   console.log('✓ User 1 (Sneha) logged in and opened #general');
@@ -21,7 +21,7 @@ async function testMultiUser() {
   await page2.goto('http://localhost:5173');
   await page2.waitForLoadState('networkidle');
   await page2.click('text="Jordan Lee"');
-  await page2.waitForSelector('text="NUST Study Hub"', { timeout: 10000 });
+  await page2.waitForSelector('text="TUF Study Hub"', { timeout: 10000 });
   await page2.click('text="general"');
   await page2.waitForTimeout(500);
   console.log('✓ User 2 (Jordan) logged in in separate session and opened #general');
@@ -39,7 +39,7 @@ async function testMultiUser() {
 
   // Refresh page 2 and verify persistence in PostgreSQL
   await page2.reload();
-  await page2.waitForSelector('text="NUST Study Hub"', { timeout: 10000 });
+  await page2.waitForSelector('text="TUF Study Hub"', { timeout: 10000 });
   await page2.click('text="general"');
   await page2.waitForSelector(`text="${testMessageText}"`, { timeout: 6000 });
   console.log('✓ Message persistence confirmed after browser refresh!');

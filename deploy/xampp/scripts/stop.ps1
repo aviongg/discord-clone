@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Stop Discord Clone targeted services safely without affecting other applications or XAMPP sites.
 #>

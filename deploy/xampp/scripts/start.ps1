@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Start Discord Clone services safely (PostgreSQL 18, Express API, and targeted XAMPP Apache).
 #>

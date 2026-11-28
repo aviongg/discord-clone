@@ -35,7 +35,7 @@ async function testXamppE2E() {
 
   // Quick Demo Login as Sneha Ali
   await page1.click('text="Sneha Ali"');
-  await page1.waitForSelector('text="NUST Study Hub"', { timeout: 10000 });
+  await page1.waitForSelector('text="TUF Study Hub"', { timeout: 10000 });
   await page1.click('text="general"');
   await page1.waitForTimeout(1000);
   console.log('✓ Sneha authenticated through Apache proxy and navigated to #general');
@@ -55,7 +55,7 @@ async function testXamppE2E() {
   await page2.goto(XAMPP_URL);
   await page2.waitForLoadState('networkidle');
   await page2.click('text="Jordan Lee"');
-  await page2.waitForSelector('text="NUST Study Hub"', { timeout: 10000 });
+  await page2.waitForSelector('text="TUF Study Hub"', { timeout: 10000 });
   await page2.click('text="general"');
   await page2.waitForTimeout(1000);
   console.log('✓ Jordan authenticated in separate session through Apache');
@@ -77,7 +77,7 @@ async function testXamppE2E() {
 
   // Refresh page 2 to verify database persistence & SPA fallback on refresh
   await page2.reload();
-  await page2.waitForSelector('text="NUST Study Hub"', { timeout: 10000 });
+  await page2.waitForSelector('text="TUF Study Hub"', { timeout: 10000 });
   await page2.click('text="general"');
   await page2.waitForSelector(`text="${liveMessage}"`, { timeout: 8000 });
   console.log('✓ Message persistence and page reload verified through Apache!');
@@ -89,7 +89,7 @@ async function testXamppE2E() {
   console.log('✓ Direct navigation to /channels/@me succeeded without Apache 404!');
 
   // Return to server
-  const serverIcon = page2.locator('button[title="NUST Study Hub"]').first();
+  const serverIcon = page2.locator('button[title="TUF Study Hub"]').first();
   if (await serverIcon.isVisible()) {
     await serverIcon.click();
     await page2.waitForTimeout(1000);
@@ -170,7 +170,7 @@ async function testXamppE2E() {
   await page3.goto(XAMPP_URL);
   await page3.waitForLoadState('networkidle');
   await page3.click('text="Sneha Ali"');
-  await page3.waitForSelector('text="NUST Study Hub"', { timeout: 10000 });
+  await page3.waitForSelector('text="TUF Study Hub"', { timeout: 10000 });
   await page3.waitForTimeout(1000);
   await page3.screenshot({ path: path.join(SCREENSHOT_DIR, '04-compact-viewport-1280x720.png') });
   console.log('✓ Captured: 04-compact-viewport-1280x720.png');

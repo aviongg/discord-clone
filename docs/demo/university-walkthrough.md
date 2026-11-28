@@ -55,8 +55,8 @@ npm run db:seed:rich
 - Highlight that authentication utilizes secure, HTTP-only session cookies (`discord_token`) reverse-proxied transparently through Apache.
 
 ### Step 3: Navigate Servers and Channels
-- On the 72px left server rail, click between **"NUST Study Hub"** and **"Developer Community"**.
-- In **"NUST Study Hub"**, explore text channels: `#announcements`, `#general`, `#resources`, `#assignments`, `#exam-preparation`, and `#group-projects`.
+- On the 72px left server rail, click between **"TUF Study Hub"** and **"Developer Community"**.
+- In **"TUF Study Hub"**, explore text channels: `#announcements`, `#general`, `#resources`, `#assignments`, `#exam-preparation`, and `#group-projects`.
 - Point out the active, multi-week message history and natural student dialogues.
 
 ### Step 4 & 5: Multi-User Real-Time Messaging

@@ -203,7 +203,9 @@ export async function seedRichDemonstrationData() {
   console.log(`✓ Synchronized ${Object.keys(userMap).length} community users.`);
 
   // 3. Ensure Servers & Server Membership
-  const nustServer = await prisma.server.findFirst({ where: { name: 'NUST Study Hub' } });
+  const nustServer = await prisma.server.findFirst({
+    where: { OR: [{ name: 'TUF Study Hub' }, { name: 'NUST Study Hub' }] },
+  });
   const devServer = await prisma.server.findFirst({ where: { name: 'Developer Community' } });
 
   if (!nustServer || !devServer) {
