@@ -12,5 +12,6 @@ export const config = {
   cookieName: 'discord_session',
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
   geminiApiKey: process.env.GEMINI_API_KEY || '',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
   googleTranslationApiKey: process.env.GOOGLE_TRANSLATION_API_KEY || '',
 };

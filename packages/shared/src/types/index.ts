@@ -211,6 +211,7 @@ export interface AISummary {
   openQuestions: string[];
   generatedAt: string;
   isDemoFallback?: boolean;
+  provider?: string;
 }
 
 export interface TranslationResult {
@@ -222,6 +223,7 @@ export interface TranslationResult {
   provider: string;
   fromCache: boolean;
   isDemoFallback?: boolean;
+  unsupported?: boolean;
 }
 
 export interface Attachment {

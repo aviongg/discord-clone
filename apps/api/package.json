@@ -13,6 +13,7 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:push": "prisma db push",
     "prisma:seed": "tsx prisma/seed.ts",
+    "seed:rich": "tsx src/database/seed-rich.ts",
     "prisma:studio": "prisma studio"
   },
   "dependencies": {

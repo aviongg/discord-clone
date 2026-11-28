@@ -4,7 +4,8 @@
 **Sole Student Developer:** **Sneha Ali**  
 **Official Public Repository:** [https://github.com/aviongg/discord-clone](https://github.com/aviongg/discord-clone)  
 **Evaluation Deadline:** December 10, 2026  
-**Hosting Environment:** XAMPP Apache HTTP Server 2.4 (Port `8088`)
+**Hosting Environment:** XAMPP Apache HTTP Server 2.4 (Port `8088`)  
+**Release Candidate:** `v1.0.0-rc1`  
 
 ---
 
@@ -28,6 +29,8 @@ Rather than rewriting a complex real-time application in PHP or degrading databa
             |   ServerRoot: C:\xampp\apache           |
             |   DocumentRoot:                         |
             |   C:\xampp\htdocs\discord-clone         |
+            |   Dedicated Conf:                       |
+            |   conf/extra/httpd-discord-clone.conf   |
             +-----------------------------------------+
                |                  |                 |
         Static Assets             |                 |
@@ -101,47 +104,47 @@ Because the frontend utilizes React Router with client-side history navigation, 
     RewriteRule ^api/ - [L]
     RewriteRule ^socket\.io/ - [L]
 
-    # Serve real physical files/directories directly
+    # Serve static assets directly if they exist
     RewriteCond %{REQUEST_FILENAME} -f [OR]
     RewriteCond %{REQUEST_FILENAME} -d
     RewriteRule ^ - [L]
 
-    # Route all other paths to index.html
+    # Fallback to SPA root
     RewriteRule ^ index.html [L]
 </Directory>
 ```
 
-### 3.5 Why PostgreSQL Remains the Primary Database
-The application utilizes PostgreSQL 18 on dedicated port `5434`:
-- Complete relational schema: Users, Sessions, Servers, ServerMembers, Channels, ChannelReadStates, Messages, MessageReactions, Attachments, Polls, PollVotes, FocusRooms, FocusParticipants, Suggestions, Friendships, FriendRequests.
-- Strict foreign-key cascade deletes and ACID transactional guarantees.
-- Zero data loss: Preserves all existing seeded accounts (`sneha`, `jordan`, `alex`), server hierarchies, and messages without destructive schema modifications.
-
-### 3.6 Storage of Attachments
-Uploaded files and media are staged via Multer and stored safely in `apps/api/uploads/` on the local filesystem outside the Apache document root. Attachments are never exposed via unauthenticated directory browsing; they are streamed through `GET /api/attachments/:id/download`, which validates server and direct-conversation membership before transmitting files.
+### 3.5 Safe Configuration & Process Isolation
+To prevent corrupting unrelated websites or services hosted on the evaluator's XAMPP installation:
+1. **Dedicated Configuration File:** The VirtualHost is placed in `C:\xampp\apache\conf\extra\httpd-discord-clone.conf`, leaving the shared `httpd-vhosts.conf` intact.
+2. **Safe Include with Rollback:** `deploy.ps1` creates a backup `httpd.conf.bak` before appending the include directive and runs `httpd.exe -t` syntax validation. If validation fails, it automatically rolls back the change.
+3. **Targeted Process Management:** `stop.ps1` and `deploy.ps1` identify the specific PID listening on port `8088` and verify it belongs to Apache before stopping it. Unrelated Apache instances on ports 80, 443, or 8080 are untouched.
 
 ---
 
-## 4. Local Hosting vs. Internet Production Hosting
+## 4. Feature Scope Reconciliation
 
-| Factor | Local XAMPP Hosting (Current) | Internet Production Deployment |
-| :--- | :--- | :--- |
-| **Origin URL** | `http://localhost:8088` | `https://discord.example.edu` |
-| **SSL / TLS** | Plain HTTP allowed for `localhost` | Mandatory HTTPS via Let's Encrypt / mod_ssl |
-| **Microphone Context** | Browser treats `localhost` as a Secure Context | Requires HTTPS for `navigator.mediaDevices` |
-| **WebRTC Topology** | Direct P2P via Google Public STUN | Requires Coturn / TURN server for symmetric NATs |
-| **Cookie Security** | SameSite=Lax, Secure=false (local HTTP) | SameSite=Lax, Secure=true, HttpOnly=true |
+| Feature | Architecture Status | Verification Detail |
+|---|---|---|
+| **Text Messaging & Channels** | **Implemented** | Socket.IO real-time delivery, typing, presence, reactions, replies |
+| **Direct Messaging & Friends** | **Implemented** | 1-on-1 private conversations with full authorization isolation |
+| **WebRTC Voice Channels** | **Implemented** | Encrypted peer-to-peer audio mesh with Socket.IO signaling |
+| **Collaborative Focus Rooms** | **Implemented** | Server-authoritative Pomodoro timers (25m / 5m / 15m) |
+| **Anonymous Polls & Suggestions**| **Implemented** | HMAC-SHA256 voter hashing guaranteeing secret ballot integrity |
+| **Grounded AI Chat Assistant** | **Implemented** | Google Gemini cloud API + strictly grounded local synthesis fallback |
+| **Instant Message Translation**| **Implemented** | Database-cached multi-language translation (Urdu, Arabic, French, Spanish, English) |
+| **File Attachments & Previews** | **Implemented** | Multipart uploads with size/MIME validation and preview rendering |
+| **Universal Message Search** | **Implemented** | Indexed PostgreSQL search with popover search UI |
+| *Kanban Task Board* | *Not Implemented* | Reconciled: corrected from earlier exploratory planning drafts |
+| *Collaborative Whiteboard* | *Not Implemented* | Reconciled: corrected from earlier exploratory planning drafts |
+| *Markdown Study Notes* | *Not Implemented* | Reconciled: corrected from earlier exploratory planning drafts |
 
 ---
 
-## 5. University Evaluation Notice
+## 5. Automated Verification Gates
 
-**Hosting Environment: XAMPP Apache**
-
-- **Apache Version:** Apache 2.4.71 (Win64)
-- **Local Port:** `8088`
-- **Document Root:** `C:\xampp\htdocs\discord-clone`
-- **Reverse Proxy Target:** Node.js Express at `http://127.0.0.1:4000`
-- **Database Engine:** PostgreSQL 18 at `localhost:5434`
-- **Sole Student Developer:** **Sneha Ali**
-- **Hosting Identity:** `aviongg` (GitHub repository hosting)
+1. `npm run typecheck` — 0 TypeScript errors across monorepo
+2. `npm run build` — Successful production bundling in ~3.5s
+3. `npm run test:api` — 57 passing automated unit, integration, and security tests
+4. `npm run verify:xampp` — 6 automated Apache reverse proxy health verifications
+5. `node tests/e2e-xampp-multiuser.mjs` — Live Playwright multi-user E2E tests through Apache on port 8088

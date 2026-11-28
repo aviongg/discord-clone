@@ -1,12 +1,13 @@
 # Discord Clone — Full-Stack Communication & Productivity Platform
 
-> An unofficial, high-fidelity academic clone of Discord's modern desktop web application extended with collaborative productivity features: **Collaborative Focus Rooms**, **AI Chat Assistant**, **Instant Message Translation**, and **Anonymous Polls & Suggestions**.
+> An unofficial, high-fidelity academic clone of Discord's modern desktop web application extended with collaborative productivity features: **Collaborative Focus Rooms**, **Grounded AI Chat Assistant**, **Instant Message Translation**, **Anonymous Polls & Suggestions**, and **WebRTC Voice Mesh**.
 
 ---
 
 ## Academic Project Attribution
 
 - **Project:** Discord Clone — Full-Stack Communication & Productivity Platform
+- **Release Candidate:** `v1.0.0-rc1`
 - **Sole Student Developer:** Sneha Ali
 - **Project Owner / Academic Contributor:** Sneha Ali
 - **GitHub Repository Owner:** aviongg ([https://github.com/aviongg/discord-clone](https://github.com/aviongg/discord-clone))
@@ -14,20 +15,25 @@
 - **Submission Deadline:** December 10, 2026
 
 ### Academic Notice
-This project is an unofficial academic software engineering project created for university evaluation. It is not affiliated with, authorized, maintained, or endorsed by Discord Inc. The GitHub account `aviongg` is used strictly for repository hosting and development management. Sneha Ali is the sole student developer.
+This project is an unofficial academic software engineering project created for university evaluation. It is not affiliated with, authorized, maintained, or endorsed by Discord Inc. The GitHub account `aviongg` is used strictly for repository hosting and development management. **Sneha Ali** is the sole student developer.
 
 ---
 
 ## Architectural Highlights
 
 - **Monorepo**: npm workspaces strictly separating `apps/web` (React 19 + Tailwind CSS v4 + Vite + Zustand), `apps/api` (Node 24 LTS + Express 5 + Socket.IO + Prisma 7), and `packages/shared` (TypeScript schemas, Zod validation, shared constants).
-- **Database**: PostgreSQL 17 managed on port `5434` with Prisma ORM 7 (`@prisma/client` + `@prisma/adapter-pg` driver adapter).
+- **Database Engine**: PostgreSQL 18 managed on port `5434` with Prisma ORM 7 (`@prisma/client` + `@prisma/adapter-pg` driver adapter).
 - **Real-Time Communication**: Socket.IO bi-directional WebSocket broadcasting for instant messaging, live typing indicators, presence, and synchronized multi-user Pomodoro timers.
-- **Productivity Extensions**:
+- **Voice Communication**: WebRTC encrypted peer-to-peer audio mesh with Socket.IO signaling.
+- **Verified Productivity Features**:
   1. **Collaborative Focus Rooms**: Server-authoritative Pomodoro timers (25m Focus / 5m Break / 15m Long Break) with synchronized multi-client countdown state.
-  2. **AI Chat Assistant**: Context-aware conversation summarization into structured action items, decisions, and open questions (Google Gemini 1.5 Flash cloud API with labeled local synthesis fallback).
-  3. **Instant Message Translation**: On-demand message translation supporting Urdu, Arabic, French, Spanish, and English with database caching (`MessageTranslationCache`).
-  4. **Anonymous Polls & Suggestions**: Cryptographically anonymous voting utilizing HMAC-SHA256 voter hashes to guarantee complete ballot secrecy with uniqueness enforcement.
+  2. **Grounded AI Chat Assistant**: Strictly grounded conversation summarization with Zod schema validation, configurable `GEMINI_MODEL`, and deterministic local demonstration synthesis (returns empty arrays when decisions or tasks are absent; never invents unsupported project claims).
+  3. **Instant Message Translation**: On-demand message translation supporting Urdu, Arabic, French, Spanish, and English with database caching and cache invalidation on edits.
+  4. **Anonymous Polls & Suggestions**: Cryptographically anonymous voting utilizing HMAC-SHA256 voter hashes to guarantee ballot secrecy with uniqueness enforcement.
+  5. **File Attachments & Previews**: Multipart uploads with size/MIME validation and inline image previews.
+  6. **Universal Search & Notifications**: Channel and message query indexing with configurable desktop sound preferences.
+
+> **Feature Scope Reconciliation Notice:** Earlier exploratory planning notes mentioned auxiliary Kanban boards, whiteboards, and study notes. These modules are **not implemented** in this release candidate. The project focuses strictly on the verified core communication stack, WebRTC voice channels, and the five primary productivity extensions listed above.
 
 ---
 
@@ -43,14 +49,20 @@ cd discord-clone
 npm install
 ```
 
-### 2. Database Migration & Idempotent Seeding
+### 2. Database Migration & Realistic Seeding
 ```bash
-# Apply schema and seed demonstration accounts
+# Apply schema migrations
 npm run db:migrate
+
+# Seed core evaluation accounts (sneha, jordan, alex)
 npm run db:seed
+
+# (Recommended for Evaluation) Seed rich multi-week community data:
+# 750+ realistic messages, 13 active student personalities, and DMs
+npm run db:seed:rich
 ```
 
-### 3. Start Development Servers
+### 3. Start Development Servers (Alternative to XAMPP)
 ```bash
 # Start backend API (port 4000) and frontend Vite server (port 5173) concurrently
 npm run dev
@@ -68,6 +80,7 @@ The application is deployed in production mode through **XAMPP Apache HTTP Serve
 
 - **Web Server:** XAMPP Apache 2.4 (`C:\xampp\apache\bin\httpd.exe`)
 - **Document Root:** `C:\xampp\htdocs\discord-clone` (Compiled React 19 production build)
+- **Dedicated Configuration:** `C:\xampp\apache\conf\extra\httpd-discord-clone.conf` (Safely included into `httpd.conf` with automatic syntax check and rollback; preserves all other XAMPP vhosts and websites)
 - **Reverse Proxy:** Apache routes `/api` and `/socket.io` to Node.js on `http://127.0.0.1:4000`
 - **WebSocket Upgrade:** Handled by `mod_proxy_wstunnel` for real-time messaging and WebRTC signaling
 - **SPA Routing:** Managed by Apache `mod_rewrite` rules and `.htaccess` fallback to `index.html`
@@ -82,21 +95,21 @@ Ensure the following modules are enabled in `C:\xampp\apache\conf\httpd.conf`:
 - `mod_rewrite.so`
 - `mod_headers.so`
 
-### One-Command XAMPP Automation Scripts
+### Safe One-Command XAMPP Automation Scripts
 
-The project includes pre-configured automation scripts in `deploy/xampp/scripts/`:
+The project includes hardened PowerShell automation scripts in `deploy/xampp/scripts/`:
 
 ```powershell
-# 1. Full Production Deployment (Build, Copy to htdocs, Configure vhost, Restart Apache)
+# 1. Full Safe Production Deployment (Build, Copy to htdocs, Install dedicated conf, Targeted reload)
 npm run deploy:xampp
 
-# 2. Start All Services (PostgreSQL 18 + Node.js Backend + XAMPP Apache)
+# 2. Start All Services Safely (PostgreSQL 18 + Node.js Backend + Targeted XAMPP Apache)
 npm run start:xampp
 
 # 3. Verify Deployment Health & Reverse Proxy Status
 npm run verify:xampp
 
-# 4. Safely Stop Apache and Web Services
+# 4. Safely Stop Only Discord Clone Services (Preserves other Apache sites and database)
 npm run stop:xampp
 ```
 
@@ -120,6 +133,8 @@ The application is served through XAMPP Apache, with Node.js and PostgreSQL as s
 | **Sneha Ali** | `sneha` | `sneha@demo.local` | **Sole Student Developer** / Owner of NUST Study Hub & Developer Community |
 | **Jordan Lee** | `jordan` | `jordan@demo.local` | Fictional Peer / Study collaborator |
 | **Alex Chen** | `alex` | `alex@demo.local` | Fictional Peer / QA reviewer |
+| *Maya Patel* | `maya` | `maya@demo.local` | Fictional Community Member / Algorithms TA |
+| *Ayesha Khan* | `ayesha` | `ayesha@demo.local` | Fictional Community Member / Study Organizer |
 
 *Quick login buttons are available on the login page for instantaneous evaluator access.*
 
@@ -134,11 +149,8 @@ npm run typecheck
 # Run production build across all workspaces
 npm run build
 
-# Run all 45 unit, integration, and security authorization tests
+# Run all 57 unit, integration, and security authorization tests
 npm run test:api
-
-# Run live multi-user real-time Playwright E2E verification (Vite Dev Server)
-node tests/e2e-multiuser.mjs
 
 # Run live multi-user real-time Playwright E2E verification (XAMPP Apache Server)
 node tests/e2e-xampp-multiuser.mjs
@@ -146,11 +158,3 @@ node tests/e2e-xampp-multiuser.mjs
 # Verify XAMPP deployment health via PowerShell
 npm run verify:xampp
 ```
-
----
-
-## Branch Architecture
-
-- **`main`**: Stable, production-ready baseline.
-- **`Dev/sneha`**: Active development branch maintained by Sneha Ali and Antigravity.
-- **`backup/Dev-suleman-retired`**: Preserved historical backend development baseline.

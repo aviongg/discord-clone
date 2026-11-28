@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Start all Discord Clone services (PostgreSQL, Express backend, XAMPP Apache).
+    Start Discord Clone services safely (PostgreSQL 18, Express API, and targeted XAMPP Apache).
 #>
 
 $ErrorActionPreference = "Stop"
@@ -18,8 +18,13 @@ if (-not $pgPortCheck) {
     Write-Host "🐘 Starting PostgreSQL daemon on port 5434..." -ForegroundColor Yellow
     $pgData = Join-Path $ProjectRoot ".postgres_data"
     $pgExe = "C:\Program Files\PostgreSQL\18\bin\postgres.exe"
-    Start-Process -FilePath $pgExe -ArgumentList "-D `"$pgData`" -p 5434" -WindowStyle Hidden
-    Start-Sleep -Seconds 3
+    if (Test-Path $pgExe) {
+        Start-Process -FilePath $pgExe -ArgumentList "-D `"$pgData`" -p 5434" -WindowStyle Hidden
+        Start-Sleep -Seconds 3
+    } else {
+        Write-Error "PostgreSQL 18 executable not found at $pgExe."
+        exit 1
+    }
 } else {
     Write-Host "✓ PostgreSQL is already running on port 5434." -ForegroundColor Green
 }
@@ -34,10 +39,10 @@ if (-not $apiPortCheck) {
     Write-Host "✓ Express API backend is already running on port 4000." -ForegroundColor Green
 }
 
-# 3. Start XAMPP Apache (Port 8088)
+# 3. Start Targeted XAMPP Apache (Port 8088)
 $apachePortCheck = Get-NetTCPConnection -LocalPort 8088 -State Listen -ErrorAction SilentlyContinue
 if (-not $apachePortCheck) {
-    Write-Host "🌐 Starting XAMPP Apache web server on port 8088..." -ForegroundColor Yellow
+    Write-Host "🌐 Starting targeted XAMPP Apache on port 8088..." -ForegroundColor Yellow
     Start-Process -FilePath $HttpdExe -WindowStyle Hidden
     Start-Sleep -Seconds 2
 } else {
@@ -50,8 +55,8 @@ Write-Host "`n🔍 Verifying all services..." -ForegroundColor Cyan
 
 Write-Host "`n==================================================" -ForegroundColor Green
 Write-Host "🎉 ALL SERVICES READY!" -ForegroundColor Green
-Write-Host "🌐 XAMPP Frontend URL:  http://localhost:8088/" -ForegroundColor Cyan
-Write-Host "⚡ Backend API (Proxied): http://localhost:8088/api/health" -ForegroundColor Cyan
-Write-Host "🐘 Database Port:         5434" -ForegroundColor Cyan
-Write-Host "👤 Demo Login:            sneha / demo1234" -ForegroundColor Cyan
+Write-Host "🌐 Frontend URL:  http://localhost:8088/" -ForegroundColor Cyan
+Write-Host "⚡ Backend API:   http://localhost:8088/api/health" -ForegroundColor Cyan
+Write-Host "🐘 Database Port: 5434" -ForegroundColor Cyan
+Write-Host "👤 Demo Login:    sneha / demo1234" -ForegroundColor Cyan
 Write-Host "==================================================" -ForegroundColor Green
