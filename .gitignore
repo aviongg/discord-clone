@@ -10,3 +10,5 @@ coverage/
 .DS_Store
 Thumbs.db
 .postgres_data/
+uploads/
+*.tsbuildinfo

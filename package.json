@@ -22,9 +22,15 @@
     "db:down": "docker compose down",
     "db:migrate": "npm run prisma:migrate --workspace=@discord-clone/api",
     "db:seed": "npm run prisma:seed --workspace=@discord-clone/api",
-    "db:studio": "npm run prisma:studio --workspace=@discord-clone/api"
+    "db:seed:rich": "npm run seed:rich --workspace=@discord-clone/api",
+    "db:studio": "npm run prisma:studio --workspace=@discord-clone/api",
+    "deploy:xampp": "powershell -ExecutionPolicy Bypass -File deploy/xampp/scripts/deploy.ps1",
+    "start:xampp": "powershell -ExecutionPolicy Bypass -File deploy/xampp/scripts/start.ps1",
+    "stop:xampp": "powershell -ExecutionPolicy Bypass -File deploy/xampp/scripts/stop.ps1",
+    "verify:xampp": "powershell -ExecutionPolicy Bypass -File deploy/xampp/scripts/verify.ps1"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2"
+    "concurrently": "^9.1.2",
+    "playwright": "^1.65.1"
   }
 }
