@@ -45,6 +45,11 @@ jobs:
       - name: Build Shared Types & Schemas
         run: npm run build --workspace=@discord-clone/shared
 
+      - name: Generate Prisma Client
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5434/discord_clone?schema=public
+        run: npm run prisma:generate --workspace=@discord-clone/api
+
       - name: TypeScript Typecheck All Workspaces
         run: npm run typecheck
 

@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Deploy Discord Clone frontend and Apache dedicated configuration to XAMPP safely.
 .DESCRIPTION
