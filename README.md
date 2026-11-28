@@ -60,6 +60,59 @@ npm run dev
 
 ---
 
+## Running the Discord Clone with XAMPP
+
+The application is deployed in production mode through **XAMPP Apache HTTP Server** on port **8088**.
+
+### Architecture Summary
+
+- **Web Server:** XAMPP Apache 2.4 (`C:\xampp\apache\bin\httpd.exe`)
+- **Document Root:** `C:\xampp\htdocs\discord-clone` (Compiled React 19 production build)
+- **Reverse Proxy:** Apache routes `/api` and `/socket.io` to Node.js on `http://127.0.0.1:4000`
+- **WebSocket Upgrade:** Handled by `mod_proxy_wstunnel` for real-time messaging and WebRTC signaling
+- **SPA Routing:** Managed by Apache `mod_rewrite` rules and `.htaccess` fallback to `index.html`
+- **Database Engine:** PostgreSQL 18 running on dedicated port `5434`
+
+### Required Apache Modules
+
+Ensure the following modules are enabled in `C:\xampp\apache\conf\httpd.conf`:
+- `mod_proxy.so`
+- `mod_proxy_http.so`
+- `mod_proxy_wstunnel.so`
+- `mod_rewrite.so`
+- `mod_headers.so`
+
+### One-Command XAMPP Automation Scripts
+
+The project includes pre-configured automation scripts in `deploy/xampp/scripts/`:
+
+```powershell
+# 1. Full Production Deployment (Build, Copy to htdocs, Configure vhost, Restart Apache)
+npm run deploy:xampp
+
+# 2. Start All Services (PostgreSQL 18 + Node.js Backend + XAMPP Apache)
+npm run start:xampp
+
+# 3. Verify Deployment Health & Reverse Proxy Status
+npm run verify:xampp
+
+# 4. Safely Stop Apache and Web Services
+npm run stop:xampp
+```
+
+### Verified Localhost URLs
+
+- **XAMPP Production Web Application:** [http://localhost:8088/](http://localhost:8088/)
+- **Backend Health Through Apache:** [http://localhost:8088/api/health](http://localhost:8088/api/health)
+- **Database Readiness Through Apache:** [http://localhost:8088/api/ready](http://localhost:8088/api/ready)
+
+### University Evaluation Notice: Hosting Environment
+
+**Hosting Environment: XAMPP Apache**  
+The application is served through XAMPP Apache, with Node.js and PostgreSQL as supporting services. For full architectural details, see [docs/architecture/xampp-deployment.md](docs/architecture/xampp-deployment.md).
+
+---
+
 ## Seeded Evaluator Demo Accounts (Password: `demo1234`)
 
 | User | Username | Email | Role / Profile |
@@ -81,14 +134,17 @@ npm run typecheck
 # Run production build across all workspaces
 npm run build
 
-# Run all 33 unit, integration, and security authorization tests
+# Run all 45 unit, integration, and security authorization tests
 npm run test:api
 
-# Run live multi-user real-time Playwright E2E verification
+# Run live multi-user real-time Playwright E2E verification (Vite Dev Server)
 node tests/e2e-multiuser.mjs
 
-# Capture verified multi-viewport visual QA screenshots
-node tests/capture-screenshots.mjs
+# Run live multi-user real-time Playwright E2E verification (XAMPP Apache Server)
+node tests/e2e-xampp-multiuser.mjs
+
+# Verify XAMPP deployment health via PowerShell
+npm run verify:xampp
 ```
 
 ---
