@@ -310,16 +310,50 @@ export async function seedRichDemonstrationData() {
   const tufChannelMap = Object.fromEntries(tufChannels.map(c => [c.name, c.id]));
   const devChannelMap = Object.fromEntries(devChannels.map(c => [c.name, c.id]));
 
-  // Clean up any stale robotic message IDs from legacy pre-Pakistani DM seeds (if present)
-  const legacyDeterministicKeysToClean = [
+  // Clean up explicitly identified obsolete legacy DM & robotic numbered channel filler records
+  // while preserving all authentic existing discussions and Pakistani DMs.
+  const obsoleteMessageIdsToClean = [
     ...Array.from({ length: 45 }, (_, i) => deterministicUuid(`dmsj-${i + 1}`)),
     ...Array.from({ length: 40 }, (_, i) => deterministicUuid(`dmsa-${i + 1}`)),
     ...Array.from({ length: 35 }, (_, i) => deterministicUuid(`dmsay-${i + 1}`)),
     ...Array.from({ length: 30 }, (_, i) => deterministicUuid(`dmja-${i + 1}`)),
+    // Obsolete robotic numbered channel templates from early bulk seed:
+    ...Array.from({ length: 20 }, (_, i) => deterministicUuid(`res-${26 + i}`)),
+    ...Array.from({ length: 50 }, (_, i) => deterministicUuid(`asg-${16 + i}`)),
+    ...Array.from({ length: 67 }, (_, i) => deterministicUuid(`int-${14 + i}`)),
+    ...Array.from({ length: 61 }, (_, i) => deterministicUuid(`exm-${5 + i}`)),
+    ...Array.from({ length: 70 }, (_, i) => deterministicUuid(`prj-${6 + i}`)),
   ];
   await prisma.message.deleteMany({
-    where: { id: { in: legacyDeterministicKeysToClean } },
+    where: { id: { in: obsoleteMessageIdsToClean } },
   });
+
+  // Remove the 7 leftover non-TUF legacy persona lines in #general (excluding Zainab Tariq's surname)
+  await prisma.message.deleteMany({
+    where: {
+      id: {
+        in: [
+          '4c29f2d6-849e-49f2-8aa9-7690f9f298f3',
+          '962c1e47-a6c5-49e1-b5d6-4f6c4af5d162',
+          '1e294743-404c-4e4b-b022-12a789534b0e',
+          '626ec30c-617e-41b7-bdc7-0d30ed53e51d',
+          '6011629f-2906-49ef-85a2-237aa5eed1da',
+          '88dd6cfc-4982-4d22-987b-864d9066d1b8',
+          'a77ec818-b1cf-4e6f-80ba-f3f063b80072',
+        ],
+      },
+    },
+  });
+
+  // Clean up any empty 0-message orphan DM left behind from retired Jordan/Alex fixture
+  const allDms = await prisma.directConversation.findMany({
+    where: { isGroup: false },
+    include: { _count: { select: { messages: true } } },
+  });
+  const emptyDmIds = allDms.filter(d => d._count.messages === 0).map(d => d.id);
+  if (emptyDmIds.length > 0) {
+    await prisma.directConversation.deleteMany({ where: { id: { in: emptyDmIds } } });
+  }
 
   // Helper to get or create 1-on-1 DM
   async function getOrCreateDm(u1Name: string, u2Name: string) {

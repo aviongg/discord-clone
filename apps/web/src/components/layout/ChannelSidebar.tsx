@@ -57,9 +57,21 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
   const [channelFilter, setChannelFilter] = useState('');
   const [dmFilter, setDmFilter] = useState('');
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    channel: Channel;
+  } | null>(null);
+
+  useEffect(() => {
+    const closeMenu = () => setContextMenu(null);
+    window.addEventListener('click', closeMenu);
+    return () => window.removeEventListener('click', closeMenu);
+  }, []);
 
   const {
     isConnected: isVoiceConnected,
+    rtcStatus,
     channelId: connectedVoiceChannelId,
     channelName: connectedVoiceChannelName,
     serverName: connectedVoiceServerName,
@@ -97,19 +109,26 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
     }
   }, [server?.id, channels.length]);
 
-  const filteredDms = dms.filter(dm => {
-    if (!dmFilter.trim()) return true;
-    const q = dmFilter.toLowerCase();
-    if (dm.isGroup) {
-      return (dm.name || '').toLowerCase().includes(q);
-    }
-    const other =
-      dm.otherParticipant || dm.participants?.find(p => p.userId !== user?.id)?.user;
-    return (
-      (other?.displayName || '').toLowerCase().includes(q) ||
-      (other?.username || '').toLowerCase().includes(q)
-    );
-  });
+  const filteredDms = dms
+    .filter(dm => {
+      if (!dmFilter.trim()) return true;
+      const q = dmFilter.toLowerCase();
+      if (dm.isGroup) {
+        return (dm.name || '').toLowerCase().includes(q);
+      }
+      const other =
+        dm.otherParticipant || dm.participants?.find(p => p.userId !== user?.id)?.user;
+      return (
+        (other?.displayName || '').toLowerCase().includes(q) ||
+        (other?.username || '').toLowerCase().includes(q)
+      );
+    })
+    .slice()
+    .sort((a, b) => {
+      const tA = new Date(a.lastMessage?.createdAt || a.updatedAt).getTime();
+      const tB = new Date(b.lastMessage?.createdAt || b.updatedAt).getTime();
+      return tB - tA;
+    });
 
   // Group text channels by server.categories cleanly
   const textChannels = channels
@@ -489,6 +508,10 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                             }
                             onSelectChannel(channel);
                           }}
+                          onContextMenu={e => {
+                            e.preventDefault();
+                            setContextMenu({ x: e.clientX, y: e.clientY, channel });
+                          }}
                           className={`relative w-full flex items-center justify-between px-2 py-1.5 rounded-md text-sm transition-colors group cursor-pointer ${
                             isSelected
                               ? 'bg-[#404249] text-white font-medium'
@@ -566,6 +589,10 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                               markChannelAsRead(channel.id, server?.id);
                             }
                             onSelectChannel(channel);
+                          }}
+                          onContextMenu={e => {
+                            e.preventDefault();
+                            setContextMenu({ x: e.clientX, y: e.clientY, channel });
                           }}
                           className={`relative w-full flex items-center justify-between px-2 py-1.5 rounded-md text-sm transition-colors group cursor-pointer ${
                             isSelected
@@ -693,11 +720,31 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
       {isVoiceConnected && (
         <div className="bg-[#232428] border-t border-[#1e1f22] px-3 py-2 flex items-center justify-between select-none shrink-0">
           <div className="flex items-center gap-2 truncate">
-            <div className="w-2.5 h-2.5 rounded-full bg-[#23a559] shrink-0" />
+            <div
+              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                rtcStatus === 'connected'
+                  ? 'bg-[#23a559]'
+                  : rtcStatus === 'failed'
+                  ? 'bg-[#f23f43]'
+                  : 'bg-[#f0b232]'
+              }`}
+            />
             <div className="flex flex-col truncate">
-              <span className="text-[12px] font-bold text-[#23a559] leading-tight flex items-center gap-1 truncate">
+              <span
+                className={`text-[12px] font-bold leading-tight flex items-center gap-1 truncate ${
+                  rtcStatus === 'connected'
+                    ? 'text-[#23a559]'
+                    : rtcStatus === 'failed'
+                    ? 'text-[#f23f43]'
+                    : 'text-[#f0b232]'
+                }`}
+              >
                 <Radio className="w-3 h-3 inline shrink-0" />
-                Voice Connected
+                {rtcStatus === 'connected'
+                  ? 'RTC Peer Connected'
+                  : rtcStatus === 'failed'
+                  ? 'Peer Failed'
+                  : 'Signaling Connected'}
               </span>
               <span className="text-[11px] text-[#949ba4] leading-tight truncate">
                 {connectedVoiceChannelName} / {connectedVoiceServerName}
@@ -710,6 +757,35 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             className="p-1.5 rounded hover:bg-[#f23f43]/20 text-[#949ba4] hover:text-[#f23f43] transition-colors cursor-pointer"
           >
             <PhoneOff className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Channel Right-Click Context Menu */}
+      {contextMenu && (
+        <div
+          className="fixed z-50 bg-[#111214] border border-[#202225] rounded-md p-1.5 shadow-2xl w-44 text-xs text-[#dbdee1]"
+          style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
+          onClick={e => e.stopPropagation()}
+        >
+          <button
+            onClick={() => {
+              markChannelAsRead(contextMenu.channel.id, server?.id);
+              setContextMenu(null);
+            }}
+            className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[#5865f2] hover:text-white transition-colors cursor-pointer"
+          >
+            Mark Channel Read
+          </button>
+          <button
+            onClick={() => {
+              const link = `${window.location.origin}/channels/${contextMenu.channel.serverId}/${contextMenu.channel.id}`;
+              navigator.clipboard?.writeText(link).catch(() => {});
+              setContextMenu(null);
+            }}
+            className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[#35373c] transition-colors cursor-pointer"
+          >
+            Copy Channel Link
           </button>
         </div>
       )}

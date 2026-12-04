@@ -86,6 +86,45 @@ export class MessageService {
   }
 
   static async toggleReaction(messageId: string, userId: string, emoji: string) {
+    const message = await prisma.message.findUnique({
+      where: { id: messageId },
+      include: {
+        channel: {
+          include: {
+            server: {
+              include: { members: { where: { userId } } },
+            },
+          },
+        },
+        directConversation: {
+          include: {
+            participants: { where: { userId } },
+          },
+        },
+      },
+    });
+
+    if (!message) {
+      const err = new Error('Message not found');
+      (err as any).statusCode = 404;
+      throw err;
+    }
+
+    if (message.channelId && (!message.channel || message.channel.server.members.length === 0)) {
+      const err = new Error('Access denied: not a member of this server');
+      (err as any).statusCode = 403;
+      throw err;
+    }
+
+    if (
+      message.directConversationId &&
+      (!message.directConversation || message.directConversation.participants.length === 0)
+    ) {
+      const err = new Error('Access denied: not a participant in this conversation');
+      (err as any).statusCode = 403;
+      throw err;
+    }
+
     const existing = await prisma.messageReaction.findUnique({
       where: {
         messageId_userId_emoji: {
@@ -104,11 +143,17 @@ export class MessageService {
       });
     }
 
-    return prisma.messageReaction.findMany({
+    const reactions = await prisma.messageReaction.findMany({
       where: { messageId },
       include: {
         user: { select: { id: true, username: true, displayName: true } },
       },
     });
+
+    return {
+      reactions,
+      channelId: message.channelId,
+      directConversationId: message.directConversationId,
+    };
   }
 }

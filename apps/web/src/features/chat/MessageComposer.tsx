@@ -12,6 +12,8 @@ import {
   FileText,
   Image as ImageIcon,
   Loader2,
+  AlertTriangle,
+  RotateCcw,
 } from 'lucide-react';
 
 interface PendingUpload {
@@ -27,26 +29,39 @@ interface MessageComposerProps {
   placeholder: string;
   onSendMessage: (content: string, replyToId?: string | null, attachmentIds?: string[]) => Promise<void>;
   channelId?: string;
+  dmId?: string;
   allowPoll?: boolean;
+  disabled?: boolean;
 }
 
 export const MessageComposer: React.FC<MessageComposerProps> = ({
   placeholder,
   onSendMessage,
   channelId,
+  dmId,
   allowPoll = true,
+  disabled = false,
 }) => {
   const [content, setContent] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const [pendingAttachments, setPendingAttachments] = useState<PendingUpload[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const { replyingToMessage, setReplyingTo, openModal } = useUIStore();
   const { user } = useAuthStore();
+
+  const adjustTextareaHeight = () => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  };
 
   const handleFileUpload = async (files: FileList | File[]) => {
     if (!files || files.length === 0) return;
@@ -96,33 +111,49 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
   };
 
   const handleTyping = () => {
-    if (!channelId) return;
     const socket = getSocket();
-    socket.emit(SOCKET_EVENTS.TYPING_START, { channelId });
-
-    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-    typingTimeoutRef.current = setTimeout(() => {
-      socket.emit(SOCKET_EVENTS.TYPING_STOP, { channelId });
-    }, 2500);
+    if (channelId) {
+      socket.emit(SOCKET_EVENTS.TYPING_START, { channelId });
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = setTimeout(() => {
+        socket.emit(SOCKET_EVENTS.TYPING_STOP, { channelId });
+      }, 2500);
+    } else if (dmId) {
+      socket.emit('dm:typing:start', { dmId });
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = setTimeout(() => {
+        socket.emit('dm:typing:stop', { dmId });
+      }, 2500);
+    }
   };
 
   const handleSend = async () => {
     const trimmed = content.trim();
-    if ((!trimmed && pendingAttachments.length === 0) || isSubmitting) return;
+    if ((!trimmed && pendingAttachments.length === 0) || isSubmitting || disabled) return;
 
     setIsSubmitting(true);
+    setSendError(null);
     try {
       const attachmentIds = pendingAttachments.map(a => a.id);
       await onSendMessage(trimmed, replyingToMessage?.id, attachmentIds);
+      pendingAttachments.forEach(a => {
+        if (a.previewUrl) URL.revokeObjectURL(a.previewUrl);
+      });
       setContent('');
       setPendingAttachments([]);
       setReplyingTo(null);
+      if (textareaRef.current) {
+        textareaRef.current.style.height = 'auto';
+      }
 
       if (channelId) {
         getSocket().emit(SOCKET_EVENTS.TYPING_STOP, { channelId });
+      } else if (dmId) {
+        getSocket().emit('dm:typing:stop', { dmId });
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to send message:', err);
+      setSendError(err?.message || 'Message failed to send. Check connection and retry.');
     } finally {
       setIsSubmitting(false);
     }
@@ -132,6 +163,8 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       await handleSend();
+    } else if (e.key === 'Escape' && replyingToMessage) {
+      setReplyingTo(null);
     }
   };
 
@@ -172,6 +205,33 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
         onChange={e => e.target.files && handleFileUpload(e.target.files)}
       />
 
+      {/* Failed Send Retry Banner */}
+      {sendError && (
+        <div className="bg-[#f23f43]/15 border border-[#f23f43]/40 text-[#f2f3f5] rounded-t-lg px-3 py-1.5 flex items-center justify-between text-xs gap-2">
+          <span className="flex items-center gap-1.5 text-[#f23f43] truncate">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{sendError}</span>
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={handleSend}
+              disabled={isSubmitting}
+              className="flex items-center gap-1 px-2 py-0.5 rounded bg-[#f23f43] hover:bg-[#d63438] text-white font-semibold cursor-pointer disabled:opacity-50"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Retry</span>
+            </button>
+            <button
+              onClick={() => setSendError(null)}
+              className="text-[#b5bac1] hover:text-white cursor-pointer"
+              title="Dismiss"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Reply Banner */}
       {replyingToMessage && (
         <div className="bg-[#2b2d31] rounded-t-lg px-3 py-1.5 flex items-center justify-between text-xs text-[#b5bac1] border-b border-[#35373c]">
@@ -211,9 +271,13 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
               </div>
               <button
                 onClick={() =>
-                  setPendingAttachments(prev => prev.filter(p => p.id !== att.id))
+                  setPendingAttachments(prev => {
+                    const target = prev.find(p => p.id === att.id);
+                    if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+                    return prev.filter(p => p.id !== att.id);
+                  })
                 }
-                className="ml-1 text-[#949ba4] hover:text-[#f23f43] transition-colors"
+                className="ml-1 text-[#949ba4] hover:text-[#f23f43] transition-colors cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -225,8 +289,8 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
       {/* Main Composer Box */}
       <div
         className={`bg-[#383a40] flex items-center px-4 py-2.5 ${
-          replyingToMessage || pendingAttachments.length > 0 ? 'rounded-b-lg' : 'rounded-lg'
-        }`}
+          replyingToMessage || pendingAttachments.length > 0 || sendError ? 'rounded-b-lg' : 'rounded-lg'
+        } ${disabled ? 'opacity-60' : ''}`}
       >
         {/* Attachment Upload Button */}
         <button
@@ -250,32 +314,40 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
         )}
 
         <textarea
+          ref={textareaRef}
           rows={1}
           value={content}
+          disabled={disabled}
           onChange={e => {
             setContent(e.target.value);
+            if (sendError) setSendError(null);
+            adjustTextareaHeight();
             handleTyping();
           }}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
-          className="w-full bg-transparent text-[#f2f3f5] text-sm placeholder-[#80848e] outline-none resize-none overflow-hidden max-h-32"
+          className="w-full bg-transparent text-[#f2f3f5] text-sm placeholder-[#80848e] outline-none resize-none overflow-y-auto max-h-32 leading-5 disabled:cursor-not-allowed"
         />
 
         <div className="flex items-center gap-2 ml-3 shrink-0 text-[#b5bac1]">
           <button
-            onClick={() => setContent(prev => prev + ' 😊')}
+            onClick={() => {
+              setContent(prev => prev + ' 😊');
+              textareaRef.current?.focus();
+            }}
+            disabled={disabled}
             title="Add Emoji"
-            className="hover:text-white transition-colors"
+            className="hover:text-white transition-colors cursor-pointer disabled:opacity-40"
           >
             <Smile className="w-5 h-5" />
           </button>
           <button
             onClick={handleSend}
-            disabled={(!content.trim() && pendingAttachments.length === 0) || isSubmitting}
-            title="Send Message"
-            className="p-1.5 rounded bg-[#5865f2] text-white hover:bg-[#4752c4] disabled:opacity-40 disabled:hover:bg-[#5865f2] transition-colors"
+            disabled={disabled || (!content.trim() && pendingAttachments.length === 0) || isSubmitting}
+            title={isSubmitting ? 'Sending...' : 'Send Message'}
+            className="p-1.5 rounded bg-[#5865f2] text-white hover:bg-[#4752c4] disabled:opacity-40 disabled:hover:bg-[#5865f2] transition-colors cursor-pointer"
           >
-            <Send className="w-4 h-4" />
+            {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           </button>
         </div>
       </div>

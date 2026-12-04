@@ -9,7 +9,7 @@ import {
 const SUPPORTED_CODES = new Set<string>(SUPPORTED_LANGUAGES.map(l => l.code));
 
 const ROMAN_URDU_HINT_RE =
-  /\b(yaar|yar|kal|haan|han|nahi|nhi|kyun|kaisa|kaisi|karna|chahiye|hai|hain|mein|main|hoon|tum|aap|matlab|batao|theek|acha|achha|salam|shukriya|baje|raha|rahi|karo|bhai|behen|bohot|bahut|zaroor|abhi|kuch|scene|kar lete|aa rahi|aa rahe)\b/i;
+  /\b(yaar|yar|kal|haan|han|nahi|nhi|kyun|kaisa|kaisi|karna|chahiye|hai|hain|mein|main|hoon|tum|aap|matlab|batao|theek|acha|achha|salam|assalam|walaikum|shukriya|baje|raha|rahi|karo|bhai|behen|bohot|bahut|zaroor|abhi|kuch|scene|kar lete|aa rahi|aa rahe|inshallah|mashallah|alhamdulillah|bhej|dekh|chalta|lagta|rakhna|hoga|hogi|hogay|pakka|yaad|waise|wese|subah|shaam|raat|khana)\b/i;
 
 // Academic demonstration bidirectional dictionary (kept for deterministic offline & test support)
 export const DEMO_DICTIONARY: Record<string, Record<string, string>> = {
@@ -164,7 +164,10 @@ export class TranslationService {
       throw err;
     }
 
-    // Check database translation cache and verify originalText matches current message content
+    const manualSource =
+      data.sourceLanguage && data.sourceLanguage !== 'auto' ? data.sourceLanguage : null;
+
+    // Check database translation cache and verify originalText & manual source match
     const cached = await prisma.messageTranslationCache.findUnique({
       where: {
         messageId_targetLanguage: {
@@ -176,12 +179,13 @@ export class TranslationService {
 
     if (cached) {
       const isStale = cached.originalText !== message.content;
+      const isDifferentManualSource = manualSource !== null && cached.sourceLanguage !== manualSource;
       const isPollutedFallback =
         cached.provider === 'local-dictionary' &&
         cached.translatedText === cached.originalText &&
         !DEMO_DICTIONARY[data.targetLanguage]?.[message.content.toLowerCase().trim()];
 
-      if (!isStale && !isPollutedFallback) {
+      if (!isStale && !isDifferentManualSource && !isPollutedFallback) {
         return {
           messageId: cached.messageId,
           originalText: cached.originalText,
@@ -192,10 +196,11 @@ export class TranslationService {
           fromCache: true,
           isDemoFallback: cached.provider === 'local-dictionary',
           unsupported: false,
+          manualSource: Boolean(manualSource),
         };
       }
 
-      // Invalidate stale or polluted cache entry
+      // Invalidate stale, overridden-source, or polluted cache entry
       await prisma.messageTranslationCache
         .delete({ where: { id: cached.id } })
         .catch(() => {});
@@ -205,11 +210,12 @@ export class TranslationService {
       options.googleApiKey !== undefined ? options.googleApiKey : config.googleTranslationApiKey;
 
     let translatedText = '';
-    let sourceLanguage = this.detectSourceLanguage(message.content, data.targetLanguage);
+    let sourceLanguage = manualSource || this.detectSourceLanguage(message.content, data.targetLanguage);
     let provider = 'google-cloud-translation';
     let isDemoFallback = false;
     let unsupported = false;
     let providerUnavailable = false;
+    let rateLimited = false;
     let isSameLanguage = false;
     let errorMsg: string | undefined;
 
@@ -225,6 +231,7 @@ export class TranslationService {
             body: JSON.stringify({
               q: message.content,
               target: data.targetLanguage,
+              ...(manualSource ? { source: manualSource } : {}),
               format: 'text',
             }),
             signal: AbortSignal.timeout(10000),
@@ -247,6 +254,14 @@ export class TranslationService {
         throw authErr;
       }
 
+      if (response.status === 429) {
+        const rateErr = new Error(
+          'Google Cloud Translation rate limit reached (HTTP 429). Please retry shortly.'
+        );
+        (rateErr as any).statusCode = 429;
+        throw rateErr;
+      }
+
       if (!response.ok) {
         const providerErr = new Error(
           `Google Cloud Translation provider failed with HTTP ${response.status}`
@@ -258,7 +273,7 @@ export class TranslationService {
       const resData = (await response.json()) as any;
       const item = resData?.data?.translations?.[0];
       translatedText = item?.translatedText || '';
-      if (item?.detectedSourceLanguage) {
+      if (!manualSource && item?.detectedSourceLanguage) {
         sourceLanguage = item.detectedSourceLanguage;
       }
       if (!translatedText) {
@@ -292,10 +307,20 @@ export class TranslationService {
               signal: AbortSignal.timeout(8000),
             });
 
-            if (response.ok) {
+            if (response.status === 429) {
+              rateLimited = true;
+              providerUnavailable = true;
+              errorMsg = 'Public translation rate limit reached (HTTP 429). Please retry later.';
+            } else if (response.ok) {
               const resData = (await response.json()) as any;
               const candidate = resData?.responseData?.translatedText;
-              if (
+              if (resData?.responseStatus === 429) {
+                rateLimited = true;
+                providerUnavailable = true;
+                errorMsg =
+                  resData?.responseDetails ||
+                  'Public translation quota/rate limit reached (429). Please retry later.';
+              } else if (
                 resData?.responseStatus === 200 &&
                 typeof candidate === 'string' &&
                 candidate.trim().length > 0 &&
@@ -307,7 +332,7 @@ export class TranslationService {
                 providerUnavailable = true;
                 errorMsg =
                   resData?.responseDetails ||
-                  'Public translation provider quota reached or returned no result.';
+                  'Public translation provider returned no usable translation.';
               }
             } else {
               providerUnavailable = true;
@@ -330,10 +355,15 @@ export class TranslationService {
           provider = 'local-dictionary';
           isDemoFallback = true;
           providerUnavailable = false;
+          rateLimited = false;
           errorMsg = undefined;
         } else {
-          // Honest reporting: do NOT fabricate translations and do NOT cache unsupported results
-          provider = providerUnavailable ? 'mymemory-unavailable' : 'local-dictionary';
+          // Honest reporting: do NOT fabricate translations and do NOT cache unsupported/failed results
+          provider = rateLimited
+            ? 'mymemory-rate-limited'
+            : providerUnavailable
+            ? 'mymemory-unavailable'
+            : 'local-dictionary';
           isDemoFallback = !providerUnavailable;
           unsupported = true;
           translatedText = message.content;
@@ -354,6 +384,8 @@ export class TranslationService {
             isDemoFallback,
             unsupported: true,
             providerUnavailable,
+            rateLimited,
+            manualSource: Boolean(manualSource),
             error: errorMsg,
           };
         }
@@ -399,6 +431,7 @@ export class TranslationService {
       isDemoFallback,
       unsupported,
       isSameLanguage,
+      manualSource: Boolean(manualSource),
     };
   }
 }

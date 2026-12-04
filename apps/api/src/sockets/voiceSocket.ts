@@ -147,6 +147,18 @@ export function setupVoiceSocket(io: SocketIOServer, socket: Socket) {
     }
   });
 
+  // 7. Speaking activity indicator broadcast (driven by real client AnalyserNode volume)
+  socket.on('voice:speaking', ({ channelId, isSpeaking }: { channelId: string; isSpeaking: boolean }) => {
+    const existing = socketToVoiceChannel.get(socket.id);
+    if (!existing || existing.channelId !== channelId) return;
+    socket.to(`voice:${channelId}`).emit('voice:speaking', {
+      channelId,
+      socketId: socket.id,
+      userId: user?.id,
+      isSpeaking: Boolean(isSpeaking),
+    });
+  });
+
   // Disconnect cleanup hook
   socket.on('disconnect', () => {
     const existing = socketToVoiceChannel.get(socket.id);

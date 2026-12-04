@@ -214,6 +214,53 @@ describe('Discord Clone API Integration Tests', () => {
     expect(Array.isArray(msgRes.body)).toBe(true);
   });
 
+  it('Supports threaded reply serialization (replyTo) and unread mark-read timestamps', async () => {
+    const parentRes = await request(app)
+      .post(`/api/channels/${testChannelId}/messages`)
+      .set('Cookie', authCookie)
+      .send({ content: 'Parent message for reply verification' });
+    expect(parentRes.status).toBe(201);
+
+    const replyRes = await request(app)
+      .post(`/api/channels/${testChannelId}/messages`)
+      .set('Cookie', authCookie)
+      .send({
+        content: 'Threaded reply verification',
+        replyToId: parentRes.body.id,
+      });
+    expect(replyRes.status).toBe(201);
+    expect(replyRes.body.replyToId).toBe(parentRes.body.id);
+    expect(replyRes.body.replyTo?.id).toBe(parentRes.body.id);
+
+    const markRes = await request(app)
+      .post('/api/notifications/mark-read')
+      .set('Cookie', authCookie)
+      .send({ channelId: testChannelId });
+    expect(markRes.status).toBe(200);
+
+    const unreadRes = await request(app)
+      .get('/api/notifications/unreads')
+      .set('Cookie', authCookie);
+    expect(unreadRes.status).toBe(200);
+    expect(unreadRes.body.channelUnreads[testChannelId]).toBeUndefined();
+    expect(typeof unreadRes.body.channelLastReadAt?.[testChannelId]).toBe('string');
+
+    await prisma.message.deleteMany({
+      where: { id: { in: [replyRes.body.id, parentRes.body.id] } },
+    }).catch(() => {});
+  });
+
+  it('Maintains idempotent seeded Pakistani profiles and TUF Study Hub structure', async () => {
+    const snehaUsers = await prisma.user.findMany({ where: { username: 'sneha' } });
+    expect(snehaUsers).toHaveLength(1);
+    const tufServers = await prisma.server.findMany({ where: { name: 'TUF Study Hub' } });
+    expect(tufServers).toHaveLength(1);
+    const obsoleteSuleman = await prisma.message.count({
+      where: { content: { contains: 'Hey Suleman' } },
+    });
+    expect(obsoleteSuleman).toBe(0);
+  });
+
   afterAll(async () => {
     const idsToDelete = [createdMessageId, createdTranslatableMsgId].filter(Boolean);
     if (idsToDelete.length > 0) {

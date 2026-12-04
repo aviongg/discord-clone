@@ -88,6 +88,7 @@ export const AISummarySchema = z.object({
 export const TranslateMessageSchema = z.object({
   messageId: z.string().uuid(),
   targetLanguage: z.enum(['en', 'ur', 'ar', 'fr', 'es']),
+  sourceLanguage: z.enum(['auto', 'en', 'ur', 'ar', 'fr', 'es']).optional(),
 });
 
 export const SendFriendRequestSchema = z.object({

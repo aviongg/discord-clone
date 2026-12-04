@@ -24,7 +24,9 @@ interface MessageItemProps {
   message: Message;
   isGrouped?: boolean;
   dateDivider?: string | null;
+  unreadDivider?: boolean;
   highlighted?: boolean;
+  onJumpToMessage?: (messageId: string) => void;
 }
 
 const QUICK_EMOJIS = ['👍', '❤️', '🔥', '😂', '🎉', '🚀', '👀', '💯', '🙏', '😭', '☕', '💀'];
@@ -33,7 +35,9 @@ export const MessageItem: React.FC<MessageItemProps> = ({
   message,
   isGrouped = false,
   dateDivider = null,
+  unreadDivider = false,
   highlighted = false,
+  onJumpToMessage,
 }) => {
   const { user } = useAuthStore();
   const { setReplyingTo, preferredLanguage, setProfilePopover } = useUIStore();
@@ -50,6 +54,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
   } = useChatStore();
 
   const [isTranslating, setIsTranslating] = useState(false);
+  const [sourceLangOverride, setSourceLangOverride] = useState<string>('auto');
   const [showLangMenu, setShowLangMenu] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -80,11 +85,12 @@ export const MessageItem: React.FC<MessageItemProps> = ({
     lastTranslationLang[message.id] || savedLangKeys[savedLangKeys.length - 1];
   const translationError = translationErrors[message.id] || null;
 
-  const handleTranslate = async (lang: string) => {
+  const handleTranslate = async (lang: string, manualSource?: string) => {
     setShowLangMenu(false);
     setIsTranslating(true);
+    const chosenSource = manualSource ?? sourceLangOverride;
     try {
-      await translateMessage(message.id, lang);
+      await translateMessage(message.id, lang, chosenSource);
     } catch (_) {
       // Error stored in translationErrors[message.id]
     } finally {
@@ -148,13 +154,20 @@ export const MessageItem: React.FC<MessageItemProps> = ({
         </div>
       )}
 
+      {unreadDivider && (
+        <div className="flex items-center my-2 px-4 select-none">
+          <div className="flex-1 h-[1px] bg-[#f23f43]" />
+          <span className="px-2 py-0.5 ml-2 rounded bg-[#f23f43] text-white text-[10px] font-bold uppercase tracking-wider leading-none">
+            NEW
+          </span>
+        </div>
+      )}
+
       <div
         id={`msg-${message.id}`}
-        className={`relative group flex flex-col px-4 ${
-          isGrouped && !message.replyTo ? 'py-[2px]' : 'pt-2.5 pb-1 mt-1'
-        } hover:bg-[#2e3035] transition-colors ${
-          highlighted ? 'bg-[#5865f2]/15 ring-1 ring-[#5865f2]/40' : ''
-        }`}
+        className={`relative group flex flex-col px-4 ${isGrouped && !message.replyTo ? 'py-[2px]' : 'pt-2.5 pb-1 mt-1'
+          } hover:bg-[#2e3035] transition-colors ${highlighted ? 'bg-[#5865f2]/15 ring-1 ring-[#5865f2]/40' : ''
+          }`}
       >
         {/* Lightbox Image Modal */}
         {lightboxImageUrl && (
@@ -192,13 +205,18 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
         {/* Discord-style Reply Spine Reference Preview */}
         {message.replyTo && (
-          <div className="flex items-center gap-1.5 text-xs text-[#b5bac1] mb-1 ml-5">
+          <button
+            type="button"
+            onClick={() => onJumpToMessage?.(message.replyTo!.id)}
+            title="Jump to original message"
+            className="flex items-center gap-1.5 text-xs text-[#b5bac1] mb-1 ml-5 text-left hover:text-white transition-colors cursor-pointer"
+          >
             <div className="w-7 h-2.5 border-l-2 border-t-2 border-[#4e5058] rounded-tl-md mt-1 shrink-0" />
-            <span className="font-semibold text-[#f2f3f5] hover:underline cursor-pointer shrink-0">
+            <span className="font-semibold text-[#f2f3f5] hover:underline shrink-0">
               @{message.replyTo.sender.displayName}
             </span>
             <span className="truncate max-w-md text-[#b5bac1]">{message.replyTo.content}</span>
-          </div>
+          </button>
         )}
 
         <div className="flex items-start gap-4">
@@ -320,8 +338,8 @@ export const MessageItem: React.FC<MessageItemProps> = ({
                             {activeTranslation.unsupported
                               ? `Translation Unavailable (${activeTranslation.targetLanguage.toUpperCase()})`
                               : activeTranslation.isSameLanguage
-                              ? `Already in ${activeTranslation.targetLanguage.toUpperCase()}`
-                              : `Translated (${activeTranslation.sourceLanguage.toUpperCase()} → ${activeTranslation.targetLanguage.toUpperCase()})`}
+                                ? `Already in ${activeTranslation.targetLanguage.toUpperCase()}`
+                                : `Translated (${activeTranslation.sourceLanguage.toUpperCase()} → ${activeTranslation.targetLanguage.toUpperCase()})`}
                           </span>
                           {!activeTranslation.unsupported && (
                             <span className="text-[#80848e] font-normal">
@@ -331,18 +349,36 @@ export const MessageItem: React.FC<MessageItemProps> = ({
                           )}
                         </span>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="flex items-center gap-1 text-[10px] text-[#949ba4]">
+                            <span>From:</span>
+                            <select
+                              value={sourceLangOverride}
+                              onChange={e => {
+                                const nextSrc = e.target.value;
+                                setSourceLangOverride(nextSrc);
+                                handleTranslate(activeTranslation.targetLanguage, nextSrc);
+                              }}
+                              className="bg-[#1e1f22] text-[#dbdee1] rounded px-1 py-0.5 text-[10px] outline-none border border-[#35373c] cursor-pointer"
+                            >
+                              <option value="auto">Auto</option>
+                              {SUPPORTED_LANGUAGES.map(s => (
+                                <option key={s.code} value={s.code}>
+                                  {s.code.toUpperCase()}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
                           <div className="flex items-center gap-1">
                             {SUPPORTED_LANGUAGES.map(l => (
                               <button
                                 key={l.code}
                                 onClick={() => handleTranslate(l.code)}
                                 disabled={isTranslating}
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase transition-colors cursor-pointer ${
-                                  activeTranslation.targetLanguage === l.code
-                                    ? 'bg-[#5865f2] text-white'
-                                    : 'bg-[#1e1f22] text-[#949ba4] hover:text-white'
-                                }`}
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase transition-colors cursor-pointer ${activeTranslation.targetLanguage === l.code
+                                  ? 'bg-[#5865f2] text-white'
+                                  : 'bg-[#1e1f22] text-[#949ba4] hover:text-white'
+                                  }`}
                               >
                                 {l.code}
                               </button>
@@ -369,13 +405,15 @@ export const MessageItem: React.FC<MessageItemProps> = ({
                         <p
                           dir={isRtlTarget ? 'rtl' : 'ltr'}
                           lang={activeTranslation.targetLanguage}
-                          className={`text-[#f2f3f5] ${
-                            isRtlTarget ? 'rtl-translation text-base' : 'text-sm leading-relaxed'
-                          }`}
+                          className={`text-[#f2f3f5] ${isRtlTarget ? 'rtl-translation text-base' : 'text-sm leading-relaxed'
+                            }`}
                         >
                           {activeTranslation.translatedText}
                         </p>
                       )}
+                      <div className="mt-1.5 pt-1 border-t border-[#35373c]/60 text-[10px] text-[#80848e]">
+                        Privacy: Messages translated externally may be transmitted to the configured translation provider.
+                      </div>
                     </div>
                   )}
                 </div>
@@ -468,11 +506,10 @@ export const MessageItem: React.FC<MessageItemProps> = ({
                     <button
                       key={emoji}
                       onClick={() => toggleReaction(message.id, emoji)}
-                      className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded-md text-xs border transition-colors cursor-pointer ${
-                        hasReacted
-                          ? 'bg-[#3c4270] border-[#5865f2] text-white'
-                          : 'bg-[#2b2d31] border-transparent hover:border-[#4e5058] text-[#b5bac1]'
-                      }`}
+                      className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded-md text-xs border transition-colors cursor-pointer ${hasReacted
+                        ? 'bg-[#3c4270] border-[#5865f2] text-white'
+                        : 'bg-[#2b2d31] border-transparent hover:border-[#4e5058] text-[#b5bac1]'
+                        }`}
                     >
                       <span>{emoji}</span>
                       <span className="font-semibold text-[11px]">{data.count}</span>

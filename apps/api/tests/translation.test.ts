@@ -279,6 +279,114 @@ describe('TranslationService - Legitimate Translation, Caching & Error Handling'
     }
   });
 
+  it('supports manual sourceLanguage override, English-to-Arabic, Urdu-to-English, and HTTP 429 rate-limit handling', async () => {
+    const message = await prisma.message.findFirst({
+      where: { channelId: { not: null } },
+      include: { channel: { include: { server: { include: { members: true } } } } },
+    });
+    if (!message || !message.channel) return;
+
+    const memberUserId = message.channel.server.members[0].userId;
+    const origContent = message.content;
+    await prisma.messageTranslationCache.deleteMany({ where: { messageId: message.id } });
+
+    try {
+      // 1. Mixed English + Roman Urdu triggers Roman Urdu hint -> 'ur', manual override forces 'en'
+      await prisma.message.update({
+        where: { id: message.id },
+        data: { content: 'yaar kal lab mein submit karna hai?' },
+      });
+
+      expect(TranslationService.detectSourceLanguage('yaar kal lab mein submit karna hai?', 'en')).toBe('ur');
+
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            responseStatus: 200,
+            responseData: { translatedText: 'Friend, do we have to submit in the lab tomorrow?' },
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: { translations: [{ translatedText: 'مرحبا بالطلاب' }] },
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 429,
+          text: async () => 'Rate Limit Exceeded',
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 429,
+        });
+
+      vi.stubGlobal('fetch', fetchMock);
+
+      // Roman Urdu -> English via public MyMemory mock
+      const resUrEn = await TranslationService.translateMessage(
+        { messageId: message.id, targetLanguage: 'en', sourceLanguage: 'ur' },
+        memberUserId,
+        { allowPublicProvider: true }
+      );
+      expect(resUrEn.sourceLanguage).toBe('ur');
+      expect(resUrEn.translatedText).toContain('submit in the lab');
+      expect(resUrEn.provider).toBe('mymemory');
+
+      // Manual source override ('en' -> 'ar') invalidates differing-source cache and passes explicit source
+      await prisma.message.update({
+        where: { id: message.id },
+        data: { content: 'Welcome students to TUF Study Hub' },
+      });
+      const resEnAr = await TranslationService.translateMessage(
+        { messageId: message.id, targetLanguage: 'ar', sourceLanguage: 'en' },
+        memberUserId,
+        { googleApiKey: 'valid-key-ar' }
+      );
+      expect(resEnAr.targetLanguage).toBe('ar');
+      expect(resEnAr.translatedText).toBe('مرحبا بالطلاب');
+
+      // HTTP 429 rate-limit on Google Cloud -> throws 429 cleanly
+      await prisma.message.update({
+        where: { id: message.id },
+        data: { content: 'Rate limited sentence test case' },
+      });
+      await expect(
+        TranslationService.translateMessage(
+          { messageId: message.id, targetLanguage: 'ur' },
+          memberUserId,
+          { googleApiKey: 'rate-limited-key' }
+        )
+      ).rejects.toThrow(/rate limit/i);
+
+      // HTTP 429 rate-limit on MyMemory -> honest rateLimited response and NO cache write
+      await prisma.messageTranslationCache.deleteMany({ where: { messageId: message.id } });
+      const resRateLimited = await TranslationService.translateMessage(
+        { messageId: message.id, targetLanguage: 'ur' },
+        memberUserId,
+        { allowPublicProvider: true }
+      );
+      expect(resRateLimited.rateLimited).toBe(true);
+      expect(resRateLimited.unsupported).toBe(true);
+      expect(resRateLimited.error).toMatch(/rate limit/i);
+
+      const cacheAfterRateLimit = await prisma.messageTranslationCache.findUnique({
+        where: { messageId_targetLanguage: { messageId: message.id, targetLanguage: 'ur' } },
+      });
+      expect(cacheAfterRateLimit).toBeNull();
+    } finally {
+      await prisma.message.update({
+        where: { id: message.id },
+        data: { content: origContent },
+      });
+      await prisma.messageTranslationCache.deleteMany({ where: { messageId: message.id } });
+    }
+  });
+
   it('rejects translation attempts from unauthorized users', async () => {
     const message = await prisma.message.findFirst({
       where: { channelId: { not: null } },

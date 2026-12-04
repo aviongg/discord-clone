@@ -7,6 +7,8 @@ interface ChatState {
   messages: Message[];
   isLoading: boolean;
   typingUsers: { channelId: string; user: { id: string; displayName: string } }[];
+  // roomId (channelId or dmId) -> saved scrollTop offset
+  scrollPositions: Record<string, number>;
   // messageId -> targetLanguage -> TranslationResult
   translations: Record<string, Record<string, TranslationResult>>;
   // messageId -> currently displayed targetLanguage (or null for original)
@@ -17,6 +19,7 @@ interface ChatState {
   translationErrors: Record<string, string | null>;
   onDMMessageReceived?: (message: Message) => void;
 
+  setScrollPosition: (roomId: string, scrollTop: number) => void;
   fetchMessages: (channelId: string) => Promise<void>;
   fetchDMMessages: (dmId: string) => Promise<void>;
   sendMessage: (channelId: string, content: string, replyToId?: string | null, attachmentIds?: string[]) => Promise<void>;
@@ -24,7 +27,7 @@ interface ChatState {
   editMessage: (messageId: string, content: string) => Promise<void>;
   deleteMessage: (messageId: string) => Promise<void>;
   toggleReaction: (messageId: string, emoji: string) => Promise<void>;
-  translateMessage: (messageId: string, targetLanguage: string) => Promise<TranslationResult>;
+  translateMessage: (messageId: string, targetLanguage: string, sourceLanguage?: string) => Promise<TranslationResult>;
   setActiveTranslationLang: (messageId: string, lang: string | null) => void;
   setOnDMMessageReceived: (cb: ((message: Message) => void) | undefined) => void;
   initSocketListeners: () => void;
@@ -34,17 +37,25 @@ export const useChatStore = create<ChatState>((set, get) => ({
   messages: [],
   isLoading: false,
   typingUsers: [],
+  scrollPositions: {},
   translations: {},
   activeTranslationLang: {},
   lastTranslationLang: {},
   translationErrors: {},
   onDMMessageReceived: undefined,
 
+  setScrollPosition: (roomId: string, scrollTop: number) =>
+    set(state => ({
+      scrollPositions: { ...state.scrollPositions, [roomId]: scrollTop },
+    })),
+
   fetchMessages: async (channelId: string) => {
     set({ isLoading: true });
     try {
       const messages = await apiRequest<Message[]>(`/api/channels/${channelId}/messages`);
-      set({ messages, isLoading: false });
+      // Deduplicate by id in case a socket message raced with REST fetch
+      const unique = Array.from(new Map(messages.map(m => [m.id, m])).values());
+      set({ messages: unique, isLoading: false });
     } catch (_) {
       set({ messages: [], isLoading: false });
     }
@@ -54,7 +65,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({ isLoading: true });
     try {
       const messages = await apiRequest<Message[]>(`/api/dms/${dmId}/messages`);
-      set({ messages, isLoading: false });
+      const unique = Array.from(new Map(messages.map(m => [m.id, m])).values());
+      set({ messages: unique, isLoading: false });
     } catch (_) {
       set({ messages: [], isLoading: false });
     }
@@ -129,16 +141,23 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }));
   },
 
-  translateMessage: async (messageId: string, targetLanguage: string) => {
+  translateMessage: async (messageId: string, targetLanguage: string, sourceLanguage?: string) => {
     // Clear prior error
     set(state => ({
       translationErrors: { ...state.translationErrors, [messageId]: null },
     }));
 
-    // Reuse client cache if same originalText exists
+    const normalizedSource = sourceLanguage && sourceLanguage !== 'auto' ? sourceLanguage : undefined;
+
+    // Reuse client cache if same originalText exists and manual source was not changed
     const msg = get().messages.find(m => m.id === messageId);
     const existing = get().translations[messageId]?.[targetLanguage];
-    if (existing && (!msg || existing.originalText === msg.content) && !existing.unsupported) {
+    if (
+      existing &&
+      (!msg || existing.originalText === msg.content) &&
+      (!normalizedSource || existing.sourceLanguage === normalizedSource) &&
+      !existing.unsupported
+    ) {
       set(state => ({
         activeTranslationLang: { ...state.activeTranslationLang, [messageId]: targetLanguage },
         lastTranslationLang: { ...state.lastTranslationLang, [messageId]: targetLanguage },
@@ -149,7 +168,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
     try {
       const result = await apiRequest<TranslationResult>('/api/translations', {
         method: 'POST',
-        body: JSON.stringify({ messageId, targetLanguage }),
+        body: JSON.stringify({
+          messageId,
+          targetLanguage,
+          ...(normalizedSource ? { sourceLanguage: normalizedSource } : {}),
+        }),
       });
 
       set(state => ({

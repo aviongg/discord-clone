@@ -226,6 +226,8 @@ export interface TranslationResult {
   isDemoFallback?: boolean;
   unsupported?: boolean;
   providerUnavailable?: boolean;
+  rateLimited?: boolean;
+  manualSource?: boolean;
   error?: string;
   isSameLanguage?: boolean;
 }

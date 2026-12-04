@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { DirectConversation } from '@discord-clone/shared';
 import { useChatStore } from '../../stores/chatStore';
 import { useAuthStore } from '../../stores/authStore';
@@ -9,7 +9,7 @@ import { MessageItem } from '../chat/MessageItem';
 import { MessageComposer } from '../chat/MessageComposer';
 import { SearchHeaderInput } from '../search/SearchHeaderInput';
 import { computeMessagePresentation } from '../chat/ChatArea';
-import { AtSign, Users } from 'lucide-react';
+import { AtSign, Users, ArrowDown } from 'lucide-react';
 
 interface DMChatViewProps {
   dm: DirectConversation & { otherParticipant?: any };
@@ -18,23 +18,114 @@ interface DMChatViewProps {
 export const DMChatView: React.FC<DMChatViewProps> = ({ dm }) => {
   const { user: currentUser } = useAuthStore();
   const { setProfilePopover } = useUIStore();
-  const { messages, fetchDMMessages, sendDMMessage } = useChatStore();
+  const {
+    messages,
+    fetchDMMessages,
+    sendDMMessage,
+    typingUsers,
+    scrollPositions,
+    setScrollPosition,
+  } = useChatStore();
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const isNearBottomRef = useRef(true);
+  const prevDmRef = useRef<string | null>(null);
+  const prevCountRef = useRef<number>(0);
+
   const [showGroupMembers, setShowGroupMembers] = useState(dm.isGroup);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [hasNewBelow, setHasNewBelow] = useState(false);
+  const [initialLastReadAt, setInitialLastReadAt] = useState<string | null>(null);
+
+  const jumpToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
+    messagesEndRef.current?.scrollIntoView({ behavior });
+    setHasNewBelow(false);
+    isNearBottomRef.current = true;
+  }, []);
+
+  const handleJumpToMessageId = useCallback((messageId: string) => {
+    const el = document.getElementById(`msg-${messageId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightedId(messageId);
+      setTimeout(() => setHighlightedId(null), 2200);
+    }
+  }, []);
 
   useEffect(() => {
+    const notif = useNotificationStore.getState();
+    setInitialLastReadAt(notif.dmLastReadAt[dm.id] || null);
+    if ((notif.dmUnreads[dm.id] || 0) > 0) {
+      notif.markDMAsRead(dm.id);
+    }
+
+    prevCountRef.current = 0;
+    setHasNewBelow(false);
     fetchDMMessages(dm.id);
-    useNotificationStore.getState().markDMAsRead(dm.id);
+
     const socket = getSocket();
-    socket.emit('dm:join', dm.id);
+    const joinRoom = () => socket.emit('dm:join', dm.id);
+    joinRoom();
+
+    const handleReconnect = () => {
+      joinRoom();
+      fetchDMMessages(dm.id);
+    };
+    socket.on('connect', handleReconnect);
+
     return () => {
+      socket.off('connect', handleReconnect);
       socket.emit('dm:leave', dm.id);
     };
   }, [dm.id]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, dm.id]);
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const isDmSwitch = prevDmRef.current !== dm.id;
+    if (isDmSwitch && messages.length > 0) {
+      prevDmRef.current = dm.id;
+      prevCountRef.current = messages.length;
+      const savedTop = scrollPositions[dm.id];
+      requestAnimationFrame(() => {
+        if (!scrollContainerRef.current) return;
+        if (typeof savedTop === 'number') {
+          scrollContainerRef.current.scrollTop = savedTop;
+          const el = scrollContainerRef.current;
+          isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+        } else {
+          scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+          isNearBottomRef.current = true;
+        }
+      });
+      return;
+    }
+
+    if (!isDmSwitch && messages.length > prevCountRef.current) {
+      const latestMsg = messages[messages.length - 1];
+      const sentBySelf = latestMsg?.senderId === currentUser?.id;
+      if (isNearBottomRef.current || sentBySelf) {
+        requestAnimationFrame(() => jumpToBottom('smooth'));
+      } else {
+        setHasNewBelow(true);
+      }
+    }
+    prevCountRef.current = messages.length;
+  }, [messages.length, dm.id, currentUser?.id, jumpToBottom]);
+
+  const handleScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    setScrollPosition(dm.id, el.scrollTop);
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    isNearBottomRef.current = nearBottom;
+    if (nearBottom && hasNewBelow) {
+      setHasNewBelow(false);
+    }
+  };
+
+  const dmTyping = typingUsers.filter(t => t.channelId === dm.id);
 
   const recipient =
     dm.otherParticipant ||
@@ -51,6 +142,13 @@ export const DMChatView: React.FC<DMChatViewProps> = ({ dm }) => {
 
   const headerTitle = dm.isGroup ? groupTitle : recipient?.displayName || 'Direct Message';
   const presented = computeMessagePresentation(messages);
+  const firstUnreadIdx = initialLastReadAt
+    ? presented.findIndex(
+        ({ msg }) =>
+          new Date(msg.createdAt) > new Date(initialLastReadAt) &&
+          msg.senderId !== currentUser?.id
+      )
+    : -1;
 
   return (
     <div className="flex-1 h-full flex min-w-0 bg-[#313338]">
@@ -123,50 +221,83 @@ export const DMChatView: React.FC<DMChatViewProps> = ({ dm }) => {
         </header>
 
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto px-1 py-4">
-          <div className="px-4 py-6 mb-4 border-b border-[#3f4147]/40">
-            {dm.isGroup ? (
-              <div className="w-16 h-16 rounded-full bg-[#5865f2] flex items-center justify-center text-white mb-3">
-                <Users className="w-8 h-8" />
-              </div>
-            ) : (
-              <button
-                onClick={() => recipient && setProfilePopover({ user: recipient })}
-                className="w-20 h-20 rounded-full overflow-hidden mb-3 cursor-pointer hover:opacity-90 transition-opacity"
-              >
-                <img
-                  src={recipient?.avatar || 'https://api.dicebear.com/7.x/bottts/svg?seed=user'}
-                  alt={recipient?.displayName}
-                  className="w-full h-full object-cover"
-                />
-              </button>
-            )}
+        <div className="relative flex-1 min-h-0 flex flex-col">
+          <div
+            ref={scrollContainerRef}
+            onScroll={handleScroll}
+            className="flex-1 overflow-y-auto px-1 py-4"
+          >
+            <div className="px-4 py-6 mb-4 border-b border-[#3f4147]/40">
+              {dm.isGroup ? (
+                <div className="w-16 h-16 rounded-full bg-[#5865f2] flex items-center justify-center text-white mb-3">
+                  <Users className="w-8 h-8" />
+                </div>
+              ) : (
+                <button
+                  onClick={() => recipient && setProfilePopover({ user: recipient })}
+                  className="w-20 h-20 rounded-full overflow-hidden mb-3 cursor-pointer hover:opacity-90 transition-opacity"
+                >
+                  <img
+                    src={recipient?.avatar || 'https://api.dicebear.com/7.x/bottts/svg?seed=user'}
+                    alt={recipient?.displayName}
+                    className="w-full h-full object-cover"
+                  />
+                </button>
+              )}
 
-            <h1 className="text-3xl font-bold text-white mb-1">{headerTitle}</h1>
-            <p className="text-sm text-[#b5bac1]">
-              {dm.isGroup
-                ? `Welcome to the beginning of the ${headerTitle} group conversation.`
-                : `This is the beginning of your direct message history with @${recipient?.username || 'user'}.`}
-            </p>
+              <h1 className="text-3xl font-bold text-white mb-1">{headerTitle}</h1>
+              <p className="text-sm text-[#b5bac1]">
+                {dm.isGroup
+                  ? `Welcome to the beginning of the ${headerTitle} group conversation.`
+                  : `This is the beginning of your direct message history with @${recipient?.username || 'user'}.`}
+              </p>
+            </div>
+
+            {presented.map(({ msg, isGrouped, dateDivider }, idx) => (
+              <MessageItem
+                key={msg.id}
+                message={msg}
+                isGrouped={isGrouped}
+                dateDivider={dateDivider}
+                unreadDivider={idx === firstUnreadIdx}
+                highlighted={highlightedId === msg.id}
+                onJumpToMessage={handleJumpToMessageId}
+              />
+            ))}
+
+            <div ref={messagesEndRef} />
           </div>
 
-          {presented.map(({ msg, isGrouped, dateDivider }) => (
-            <MessageItem
-              key={msg.id}
-              message={msg}
-              isGrouped={isGrouped}
-              dateDivider={dateDivider}
-            />
-          ))}
-
-          <div ref={messagesEndRef} />
+          {hasNewBelow && (
+            <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20">
+              <button
+                onClick={() => jumpToBottom('smooth')}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold shadow-xl cursor-pointer transition-colors"
+              >
+                <span>New messages arrived</span>
+                <ArrowDown className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
+
+        {/* DM Typing Indicators */}
+        {dmTyping.length > 0 && (
+          <div className="px-4 py-0.5 text-xs text-[#b5bac1] italic flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 bg-[#5865f2] rounded-full animate-bounce" />
+            <span>
+              {dmTyping.map(t => t.user.displayName).join(', ')}{' '}
+              {dmTyping.length === 1 ? 'is' : 'are'} typing...
+            </span>
+          </div>
+        )}
 
         <MessageComposer
           placeholder={dm.isGroup ? `Message ${headerTitle}` : `Message @${recipient?.displayName || 'User'}`}
           onSendMessage={(content, replyToId, attachmentIds) =>
             sendDMMessage(dm.id, content, replyToId, attachmentIds)
           }
+          dmId={dm.id}
           allowPoll={false}
         />
       </div>

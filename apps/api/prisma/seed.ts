@@ -283,6 +283,17 @@ async function main() {
   });
 
   if (generalChannel) {
+    // Normalize any legacy baseline wording in-place without deleting messages
+    await prisma.message.updateMany({
+      where: {
+        channelId: generalChannel.id,
+        content: { contains: 'NUST Study Hub' },
+      },
+      data: {
+        content: 'Hey everyone! Welcome to the TUF Study Hub server. We have finalized our architecture sprint!',
+      },
+    });
+
     const existingMessages = await prisma.message.count({
       where: { channelId: generalChannel.id },
     });
@@ -489,7 +500,17 @@ async function main() {
     },
   });
 
-  if (!existingDM) {
+  if (existingDM) {
+    await prisma.message.updateMany({
+      where: {
+        directConversationId: existingDM.id,
+        content: 'Hey Suleman, how is the backend and database integration looking?',
+      },
+      data: {
+        content: 'Hey Hamza, how is the backend and database integration looking?',
+      },
+    });
+  } else {
     const dm = await prisma.directConversation.create({
       data: {
         isGroup: false,
