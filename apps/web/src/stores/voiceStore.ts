@@ -38,11 +38,16 @@ const peers = new Map<string, RTCPeerConnection>();
 const audioElements = new Map<string, HTMLAudioElement>();
 let listenersInitialized = false;
 
-// Helper to obtain audio stream or synthetic silent stream if mic unavailable
+// Helper to obtain audio stream or synthetic silent stream if mic unavailable or slow
 async function getMediaStream(): Promise<MediaStream> {
   try {
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      const stream = await Promise.race<MediaStream | null>([
+        navigator.mediaDevices.getUserMedia({ audio: true, video: false }),
+        new Promise<null>(resolve => setTimeout(() => resolve(null), 1500)),
+      ]);
+      if (stream) return stream;
+      console.warn('Microphone prompt/acquisition timed out, falling back to synthetic audio stream');
     }
   } catch (err) {
     console.warn('Microphone access unavailable or denied, falling back to synthetic audio stream:', err);

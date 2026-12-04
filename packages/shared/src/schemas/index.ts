@@ -95,7 +95,11 @@ export const SendFriendRequestSchema = z.object({
 });
 
 export const CreateDMSchema = z.object({
-  recipientId: z.string().uuid(),
+  recipientId: z.string().uuid().optional(),
+  participantIds: z.array(z.string().uuid()).min(2).max(10).optional(),
+  name: z.string().min(1).max(60).optional(),
+}).refine(data => Boolean(data.recipientId) || (Array.isArray(data.participantIds) && data.participantIds.length >= 2), {
+  message: 'Either recipientId or at least 2 participantIds is required',
 });
 
 export type RegisterInput = z.infer<typeof RegisterSchema>;

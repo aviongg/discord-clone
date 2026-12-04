@@ -1,17 +1,65 @@
 import bcrypt from 'bcryptjs';
 import { prisma } from '../src/database/prisma';
 
+async function upsertPreservingIdentity(
+  legacyUsernames: string[],
+  profile: {
+    username: string;
+    email: string;
+    displayName: string;
+    passwordHash: string;
+    avatar: string;
+    status: string;
+    customStatus: string;
+    bannerColor: string;
+    bio: string;
+  }
+) {
+  // Check if target username already exists
+  const existingTarget = await prisma.user.findUnique({ where: { username: profile.username } });
+  if (existingTarget) {
+    return prisma.user.update({
+      where: { id: existingTarget.id },
+      data: {
+        email: profile.email,
+        displayName: profile.displayName,
+        avatar: profile.avatar,
+        status: profile.status,
+        customStatus: profile.customStatus,
+        bannerColor: profile.bannerColor,
+        bio: profile.bio,
+      },
+    });
+  }
+
+  // Otherwise migrate legacy account in-place to preserve all relational foreign keys & messages
+  for (const legacy of legacyUsernames) {
+    const legacyUser = await prisma.user.findUnique({ where: { username: legacy } });
+    if (legacyUser) {
+      return prisma.user.update({
+        where: { id: legacyUser.id },
+        data: profile,
+      });
+    }
+  }
+
+  return prisma.user.create({ data: profile });
+}
+
 async function main() {
   console.log('🌱 Starting idempotent database seed...');
 
   const demoPasswordHash = await bcrypt.hash('demo1234', 10);
 
-  // 1. Seed Users
+  // 1. Seed Core Users (Sneha Ali unchanged as sole student developer; Pakistani peer accounts)
   const sneha = await prisma.user.upsert({
     where: { username: 'sneha' },
     update: {
       displayName: 'Sneha Ali',
       bio: 'Sole student developer & full-stack architect.',
+      customStatus: 'Building Discord Clone ✨',
+      bannerColor: '#5865f2',
+      status: 'online',
     },
     create: {
       username: 'sneha',
@@ -26,88 +74,59 @@ async function main() {
     },
   });
 
-  // Check if legacy 'suleman' user exists; if so, update to 'jordan' to preserve relational foreign keys
-  const legacyUser = await prisma.user.findUnique({ where: { username: 'suleman' } });
-  let jordan;
-  if (legacyUser) {
-    jordan = await prisma.user.update({
-      where: { id: legacyUser.id },
-      data: {
-        username: 'jordan',
-        email: 'jordan@demo.local',
-        displayName: 'Jordan Lee',
-        passwordHash: demoPasswordHash,
-        avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150',
-        status: 'online',
-        customStatus: 'Studying for exams 📚',
-        bannerColor: '#23a559',
-        bio: 'Computer Science student & peer study collaborator.',
-      },
-    });
-  } else {
-    jordan = await prisma.user.upsert({
-      where: { username: 'jordan' },
-      update: {},
-      create: {
-        username: 'jordan',
-        email: 'jordan@demo.local',
-        displayName: 'Jordan Lee',
-        passwordHash: demoPasswordHash,
-        avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150',
-        status: 'online',
-        customStatus: 'Studying for exams 📚',
-        bannerColor: '#23a559',
-        bio: 'Computer Science student & peer study collaborator.',
-      },
-    });
-  }
-
-  const alex = await prisma.user.upsert({
-    where: { username: 'alex' },
-    update: {},
-    create: {
-      username: 'alex',
-      email: 'alex@demo.local',
-      displayName: 'Alex Chen',
-      passwordHash: demoPasswordHash,
-      avatar: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=150',
-      status: 'idle',
-      customStatus: 'Reviewing pull requests ☕',
-      bannerColor: '#f0b232',
-      bio: 'QA Engineer and open-source enthusiast.',
-    },
+  const hamza = await upsertPreservingIdentity(['jordan', 'suleman'], {
+    username: 'hamza',
+    email: 'hamza@demo.local',
+    displayName: 'Hamza Ahmed',
+    passwordHash: demoPasswordHash,
+    avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150',
+    status: 'online',
+    customStatus: 'FYP submission week',
+    bannerColor: '#23a559',
+    bio: 'Final-year CS student, backend & DBMS nerd. Chai runs in my veins.',
   });
 
-  console.log(`✓ Seeded users: ${sneha.username}, ${jordan.username}, ${alex.username}`);
+  const fatima = await upsertPreservingIdentity(['alex'], {
+    username: 'fatima',
+    email: 'fatima@demo.local',
+    displayName: 'Fatima Zahra',
+    passwordHash: demoPasswordHash,
+    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150',
+    status: 'online',
+    customStatus: 'Coffee and debugging',
+    bannerColor: '#eb459e',
+    bio: 'SE senior, React & TypeScript enthusiast. Always refactoring at 2 AM.',
+  });
+
+  console.log(`✓ Seeded core users: ${sneha.username}, ${hamza.username}, ${fatima.username}`);
 
   // 2. Establish Friendships
   await prisma.friendship.upsert({
-    where: { userId_friendId: { userId: sneha.id, friendId: jordan.id } },
+    where: { userId_friendId: { userId: sneha.id, friendId: hamza.id } },
     update: {},
-    create: { userId: sneha.id, friendId: jordan.id, status: 'ACCEPTED' },
+    create: { userId: sneha.id, friendId: hamza.id, status: 'ACCEPTED' },
   });
 
   await prisma.friendship.upsert({
-    where: { userId_friendId: { userId: sneha.id, friendId: alex.id } },
+    where: { userId_friendId: { userId: sneha.id, friendId: fatima.id } },
     update: {},
-    create: { userId: sneha.id, friendId: alex.id, status: 'ACCEPTED' },
+    create: { userId: sneha.id, friendId: fatima.id, status: 'ACCEPTED' },
   });
 
   // 3. Seed Server: TUF Study Hub
-  let nustServer = await prisma.server.findFirst({
+  let tufServer = await prisma.server.findFirst({
     where: { name: 'TUF Study Hub' },
   });
 
-  if (!nustServer) {
-    // Check if legacy 'NUST Study Hub' exists and rename it
+  if (!tufServer) {
     const legacyServer = await prisma.server.findFirst({ where: { name: 'NUST Study Hub' } });
     if (legacyServer) {
-      nustServer = await prisma.server.update({
+      tufServer = await prisma.server.update({
         where: { id: legacyServer.id },
-        data: { name: 'TUF Study Hub' },
+        data: { name: 'TUF Study Hub', ownerId: sneha.id },
       });
     } else {
-      nustServer = await prisma.server.create({
+      tufServer = await prisma.server.create({
         data: {
           name: 'TUF Study Hub',
           description: 'Collaborative academic study group for computer science & software engineering.',
@@ -116,8 +135,8 @@ async function main() {
           members: {
             create: [
               { userId: sneha.id, role: 'OWNER' },
-              { userId: jordan.id, role: 'MEMBER' },
-              { userId: alex.id, role: 'MEMBER' },
+              { userId: hamza.id, role: 'MODERATOR' },
+              { userId: fatima.id, role: 'MEMBER' },
             ],
           },
           categories: {
@@ -135,35 +154,33 @@ async function main() {
     }
   } else {
     await prisma.server.update({
-      where: { id: nustServer.id },
+      where: { id: tufServer.id },
       data: { ownerId: sneha.id },
     });
   }
 
-  // Ensure members for NUST Study Hub
+  // Ensure members for TUF Study Hub
   await prisma.serverMember.upsert({
-    where: { serverId_userId: { serverId: nustServer.id, userId: sneha.id } },
+    where: { serverId_userId: { serverId: tufServer.id, userId: sneha.id } },
     update: { role: 'OWNER' },
-    create: { serverId: nustServer.id, userId: sneha.id, role: 'OWNER' },
+    create: { serverId: tufServer.id, userId: sneha.id, role: 'OWNER' },
   });
   await prisma.serverMember.upsert({
-    where: { serverId_userId: { serverId: nustServer.id, userId: jordan.id } },
-    update: {},
-    create: { serverId: nustServer.id, userId: jordan.id, role: 'MEMBER' },
+    where: { serverId_userId: { serverId: tufServer.id, userId: hamza.id } },
+    update: { role: 'MODERATOR' },
+    create: { serverId: tufServer.id, userId: hamza.id, role: 'MODERATOR' },
   });
   await prisma.serverMember.upsert({
-    where: { serverId_userId: { serverId: nustServer.id, userId: alex.id } },
+    where: { serverId_userId: { serverId: tufServer.id, userId: fatima.id } },
     update: {},
-    create: { serverId: nustServer.id, userId: alex.id, role: 'MEMBER' },
+    create: { serverId: tufServer.id, userId: fatima.id, role: 'MEMBER' },
   });
 
   const categories = await prisma.channelCategory.findMany({
-    where: { serverId: nustServer.id },
+    where: { serverId: tufServer.id },
   });
-
   const catMap = Object.fromEntries(categories.map(c => [c.name, c.id]));
 
-  // Create Channels for NUST Study Hub
   const channelDefinitions = [
     { name: 'welcome', type: 'TEXT', topic: 'Welcome to TUF Study Hub! Please review our rules.', categoryId: catMap['INFORMATION'], position: 0 },
     { name: 'announcements', type: 'TEXT', topic: 'Important course announcements and deadlines.', categoryId: catMap['INFORMATION'], position: 1 },
@@ -180,12 +197,12 @@ async function main() {
 
   for (const ch of channelDefinitions) {
     const existing = await prisma.channel.findFirst({
-      where: { serverId: nustServer.id, name: ch.name },
+      where: { serverId: tufServer.id, name: ch.name },
     });
     if (!existing) {
       await prisma.channel.create({
         data: {
-          serverId: nustServer.id,
+          serverId: tufServer.id,
           name: ch.name,
           type: ch.type,
           topic: ch.topic,
@@ -211,15 +228,15 @@ async function main() {
         members: {
           create: [
             { userId: sneha.id, role: 'OWNER' },
-            { userId: jordan.id, role: 'ADMIN' },
-            { userId: alex.id, role: 'MEMBER' },
+            { userId: hamza.id, role: 'ADMIN' },
+            { userId: fatima.id, role: 'MEMBER' },
           ],
         },
         categories: {
           create: [
             { name: 'WELCOME', position: 0 },
             { name: 'CODE TALK', position: 1 },
-            { name: 'PRODUCTIVITY', position: 2 },
+            { name: 'VOICE', position: 2 },
           ],
         },
       },
@@ -231,17 +248,38 @@ async function main() {
 
     await prisma.channel.createMany({
       data: [
-        { serverId: devServer.id, categoryId: devCatMap['WELCOME'], name: 'rules', type: 'TEXT', position: 0 },
-        { serverId: devServer.id, categoryId: devCatMap['CODE TALK'], name: 'typescript', type: 'TEXT', position: 0 },
-        { serverId: devServer.id, categoryId: devCatMap['CODE TALK'], name: 'react', type: 'TEXT', position: 1 },
-        { serverId: devServer.id, categoryId: devCatMap['CODE TALK'], name: 'node-backend', type: 'TEXT', position: 2 },
+        { serverId: devServer.id, categoryId: devCatMap['WELCOME'], name: 'rules', type: 'TEXT', topic: 'Developer Community guidelines & code standards.', position: 0 },
+        { serverId: devServer.id, categoryId: devCatMap['CODE TALK'], name: 'typescript', type: 'TEXT', topic: 'TypeScript tips, strict typing, and Zod schemas.', position: 0 },
+        { serverId: devServer.id, categoryId: devCatMap['CODE TALK'], name: 'react', type: 'TEXT', topic: 'React 19, hooks, Zustand, and Tailwind CSS.', position: 1 },
+        { serverId: devServer.id, categoryId: devCatMap['CODE TALK'], name: 'node-backend', type: 'TEXT', topic: 'Express, Prisma 7, PostgreSQL, and Socket.IO.', position: 2 },
+        { serverId: devServer.id, categoryId: devCatMap['VOICE'], name: 'Dev Standup', type: 'VOICE', topic: 'Daily code sync and pair debugging room.', position: 0 },
       ],
     });
+  } else {
+    // Ensure Dev Community has a voice channel & focus room too so every section works cleanly
+    const existingDevVoice = await prisma.channel.findFirst({
+      where: { serverId: devServer.id, type: 'VOICE' },
+    });
+    if (!existingDevVoice) {
+      const voiceCat = await prisma.channelCategory.create({
+        data: { serverId: devServer.id, name: 'VOICE', position: 2 },
+      });
+      await prisma.channel.create({
+        data: {
+          serverId: devServer.id,
+          categoryId: voiceCat.id,
+          name: 'Dev Standup',
+          type: 'VOICE',
+          topic: 'Daily code sync and pair debugging room.',
+          position: 0,
+        },
+      });
+    }
   }
 
-  // 5. Seed Messages in #general of NUST Study Hub
+  // 5. Seed Messages in #general of TUF Study Hub if empty
   const generalChannel = await prisma.channel.findFirst({
-    where: { serverId: nustServer.id, name: 'general' },
+    where: { serverId: tufServer.id, name: 'general' },
   });
 
   if (generalChannel) {
@@ -254,7 +292,7 @@ async function main() {
         data: {
           channelId: generalChannel.id,
           senderId: sneha.id,
-          content: 'Hey everyone! Welcome to TUF Study Hub. The full-stack Discord clone architecture sprint is live!',
+          content: 'Salam everyone! Welcome to TUF Study Hub. The full-stack Discord clone workspace is live!',
           createdAt: new Date(Date.now() - 3600000 * 4),
         },
       });
@@ -262,50 +300,41 @@ async function main() {
       const msg2 = await prisma.message.create({
         data: {
           channelId: generalChannel.id,
-          senderId: jordan.id,
-          content: 'Awesome! The Discord UI shell is coming together nicely with React 19 and Tailwind v4. The server rail, channel sidebar, and chat layout look crisp.',
+          senderId: hamza.id,
+          content: 'Walaikum Assalam Sneha! The Discord UI shell looks super clean with React 19 and Tailwind v4.',
           replyToId: msg1.id,
           createdAt: new Date(Date.now() - 3600000 * 3),
-        },
-      });
-
-      const msg3 = await prisma.message.create({
-        data: {
-          channelId: generalChannel.id,
-          senderId: alex.id,
-          content: 'Great progress. I verified the PostgreSQL 17 models and Prisma 7 adapter configuration. All foreign keys and unique constraints are passing.',
-          createdAt: new Date(Date.now() - 3600000 * 2),
         },
       });
 
       await prisma.message.create({
         data: {
           channelId: generalChannel.id,
-          senderId: jordan.id,
-          content: 'Remember that Collaborative Focus Rooms use server-authoritative Pomodoro timers so all connected clients stay synchronized to the second.',
-          createdAt: new Date(Date.now() - 3600000),
+          senderId: fatima.id,
+          content: 'Verified the PostgreSQL models and Prisma adapter configuration. All constraints and endpoints are live.',
+          createdAt: new Date(Date.now() - 3600000 * 2),
         },
       });
 
-      // Add reaction
-      await prisma.messageReaction.create({
-        data: { messageId: msg2.id, userId: jordan.id, emoji: '🔥' },
-      });
-      await prisma.messageReaction.create({
-        data: { messageId: msg2.id, userId: alex.id, emoji: '🚀' },
+      await prisma.messageReaction.createMany({
+        data: [
+          { messageId: msg2.id, userId: hamza.id, emoji: '🔥' },
+          { messageId: msg2.id, userId: fatima.id, emoji: '🚀' },
+        ],
+        skipDuplicates: true,
       });
     }
   }
 
-  // 6. Seed Focus Rooms
-  const existingFocusRoom = await prisma.focusRoom.findFirst({
-    where: { serverId: nustServer.id, name: 'Exam Focus' },
+  // 6. Seed Focus Rooms (Reset stale expired seed timer so Exam Focus opens in healthy state)
+  const existingExamFocus = await prisma.focusRoom.findFirst({
+    where: { serverId: tufServer.id, name: 'Exam Focus' },
   });
 
-  if (!existingFocusRoom) {
+  if (!existingExamFocus) {
     await prisma.focusRoom.create({
       data: {
-        serverId: nustServer.id,
+        serverId: tufServer.id,
         name: 'Exam Focus',
         description: 'Intense 25-minute Pomodoro study session for final exams.',
         hostId: sneha.id,
@@ -317,14 +346,14 @@ async function main() {
         endsAt: new Date(Date.now() + 1200 * 1000),
         completedSessionsCount: 2,
         participants: {
-          create: [{ userId: sneha.id }, { userId: jordan.id }],
+          create: [{ userId: sneha.id }, { userId: hamza.id }],
         },
       },
     });
 
     await prisma.focusRoom.create({
       data: {
-        serverId: nustServer.id,
+        serverId: tufServer.id,
         name: 'Deep Work',
         description: 'Silent coding and architecture review session.',
         hostId: sneha.id,
@@ -333,6 +362,39 @@ async function main() {
         remainingSeconds: 1500,
         isPaused: false,
         completedSessionsCount: 0,
+        participants: {
+          create: [{ userId: sneha.id }],
+        },
+      },
+    });
+  } else if (existingExamFocus.endsAt && existingExamFocus.endsAt < new Date()) {
+    await prisma.focusRoom.update({
+      where: { id: existingExamFocus.id },
+      data: {
+        phase: 'FOCUS',
+        remainingSeconds: 1200,
+        isPaused: false,
+        startedAt: new Date(),
+        endsAt: new Date(Date.now() + 1200 * 1000),
+      },
+    });
+  }
+
+  // Ensure Developer Community also has a Focus Room
+  const devFocusRoom = await prisma.focusRoom.findFirst({
+    where: { serverId: devServer.id },
+  });
+  if (!devFocusRoom) {
+    await prisma.focusRoom.create({
+      data: {
+        serverId: devServer.id,
+        name: 'Sprint Coding',
+        description: 'Synchronized 25-minute coding sprint & debugging block.',
+        hostId: sneha.id,
+        phase: 'IDLE',
+        durationSeconds: 1500,
+        remainingSeconds: 1500,
+        isPaused: false,
         participants: {
           create: [{ userId: sneha.id }],
         },
@@ -375,54 +437,54 @@ async function main() {
         include: { options: true },
       });
 
-      // Seed anonymous votes
       const crypto = await import('crypto');
       const secret = 'discord-clone-dev-secret-key-12345';
-      const hash1 = crypto.createHmac('sha256', secret).update(`${poll.id}:${jordan.id}`).digest('hex');
-      const hash2 = crypto.createHmac('sha256', secret).update(`${poll.id}:${alex.id}`).digest('hex');
+      const hash1 = crypto.createHmac('sha256', secret).update(`${poll.id}:${hamza.id}`).digest('hex');
+      const hash2 = crypto.createHmac('sha256', secret).update(`${poll.id}:${fatima.id}`).digest('hex');
 
-      await prisma.pollVote.create({
-        data: { pollId: poll.id, optionId: poll.options[0].id, voterHash: hash1 },
-      });
-      await prisma.pollVote.create({
-        data: { pollId: poll.id, optionId: poll.options[1].id, voterHash: hash2 },
+      await prisma.pollVote.createMany({
+        data: [
+          { pollId: poll.id, optionId: poll.options[0].id, voterHash: hash1 },
+          { pollId: poll.id, optionId: poll.options[1].id, voterHash: hash2 },
+        ],
+        skipDuplicates: true,
       });
     }
   }
 
   // 8. Seed Anonymous Suggestions
   const existingSuggestion = await prisma.suggestion.findFirst({
-    where: { serverId: nustServer.id },
+    where: { serverId: tufServer.id },
   });
 
   if (!existingSuggestion) {
-    await prisma.suggestion.create({
-      data: {
-        serverId: nustServer.id,
-        authorHash: 'anon_crypto_hash_seed_1',
-        title: 'Add dark/light theme switchable presets',
-        description: 'Provide an option for users who prefer higher contrast or alternate dark mode shades (e.g. AMOLED Midnight).',
-        status: 'UNDER_REVIEW',
-      },
-    });
-
-    await prisma.suggestion.create({
-      data: {
-        serverId: nustServer.id,
-        authorHash: 'anon_crypto_hash_seed_2',
-        title: 'Integrate markdown math rendering (KaTeX) in study channels',
-        description: 'Students in mathematics and engineering courses would greatly benefit from LaTeX formula support in chat messages.',
-        status: 'APPROVED',
-      },
+    await prisma.suggestion.createMany({
+      data: [
+        {
+          serverId: tufServer.id,
+          authorHash: 'anon_crypto_hash_seed_1',
+          title: 'Add dark/AMOLED theme switchable presets',
+          description: 'Provide an option for users who prefer higher contrast or alternate dark mode shades (e.g. AMOLED Midnight).',
+          status: 'UNDER_REVIEW',
+        },
+        {
+          serverId: tufServer.id,
+          authorHash: 'anon_crypto_hash_seed_2',
+          title: 'Integrate markdown math rendering (KaTeX) in study channels',
+          description: 'Students in mathematics and engineering courses would greatly benefit from LaTeX formula support in chat messages.',
+          status: 'APPROVED',
+        },
+      ],
     });
   }
 
-  // 9. Seed Direct Message Conversation between Sneha and Jordan
+  // 9. Seed initial DM between Sneha and Hamza if missing
   const existingDM = await prisma.directConversation.findFirst({
     where: {
+      isGroup: false,
       AND: [
         { participants: { some: { userId: sneha.id } } },
-        { participants: { some: { userId: jordan.id } } },
+        { participants: { some: { userId: hamza.id } } },
       ],
     },
   });
@@ -432,33 +494,32 @@ async function main() {
       data: {
         isGroup: false,
         participants: {
-          create: [{ userId: sneha.id }, { userId: jordan.id }],
+          create: [{ userId: sneha.id }, { userId: hamza.id }],
         },
       },
     });
 
-    await prisma.message.create({
-      data: {
-        directConversationId: dm.id,
-        senderId: sneha.id,
-        content: 'Hey Jordan, ready for our focus study sprint?',
-      },
-    });
-
-    await prisma.message.create({
-      data: {
-        directConversationId: dm.id,
-        senderId: jordan.id,
-        content: 'Looking great Sneha! Sessions, REST endpoints, and Socket.IO real-time channels are running smoothly.',
-      },
+    await prisma.message.createMany({
+      data: [
+        {
+          directConversationId: dm.id,
+          senderId: hamza.id,
+          content: 'yaar kal uni aa rahi ho?',
+        },
+        {
+          directConversationId: dm.id,
+          senderId: sneha.id,
+          content: 'haan probably, kyun?',
+        },
+      ],
     });
   }
 
   console.log('✅ Database seed completed successfully!');
   console.log('📋 Local Development Demo Credentials:');
-  console.log('   User 1: sneha / demo1234  (email: sneha@demo.local)');
-  console.log('   User 2: jordan / demo1234 (email: jordan@demo.local)');
-  console.log('   User 3: alex / demo1234    (email: alex@demo.local)');
+  console.log('   User 1: sneha / demo1234   (email: sneha@demo.local)');
+  console.log('   User 2: hamza / demo1234   (email: hamza@demo.local)');
+  console.log('   User 3: fatima / demo1234  (email: fatima@demo.local)');
 }
 
 main()

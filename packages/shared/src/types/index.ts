@@ -125,6 +125,7 @@ export interface DirectConversation {
     userId: string;
     user: UserProfile;
   }[];
+  otherParticipant?: UserProfile | null;
   lastMessage?: Message | null;
   unreadCount?: number;
 }
@@ -224,6 +225,9 @@ export interface TranslationResult {
   fromCache: boolean;
   isDemoFallback?: boolean;
   unsupported?: boolean;
+  providerUnavailable?: boolean;
+  error?: string;
+  isSameLanguage?: boolean;
 }
 
 export interface Attachment {

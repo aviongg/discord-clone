@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app';
+import { prisma } from '../src/database/prisma';
 
 const app = createApp();
 
@@ -9,6 +10,8 @@ describe('Discord Clone API Integration Tests', () => {
   let testServerId: string;
   let testChannelId: string;
   let testMessageId: string;
+  let createdMessageId: string;
+  let createdTranslatableMsgId: string;
   let testFocusRoomId: string;
   let testPollId: string;
   let testOptionId: string;
@@ -80,6 +83,7 @@ describe('Discord Clone API Integration Tests', () => {
     expect(res.status).toBe(201);
     expect(res.body.content).toBe('Automated test message for real-time verification!');
     testMessageId = res.body.id;
+    createdMessageId = res.body.id;
   });
 
   it('POST /api/messages/:id/reactions toggles reaction', async () => {
@@ -156,20 +160,71 @@ describe('Discord Clone API Integration Tests', () => {
   });
 
   it('POST /api/translations translates message with caching', async () => {
-    if (!testMessageId) return;
+    const transMsgRes = await request(app)
+      .post(`/api/channels/${testChannelId}/messages`)
+      .set('Cookie', authCookie)
+      .send({ content: 'how are you' });
+    expect(transMsgRes.status).toBe(201);
+    const translatableId = transMsgRes.body.id;
+    createdTranslatableMsgId = translatableId;
+
     const res1 = await request(app)
       .post('/api/translations')
       .set('Cookie', authCookie)
-      .send({ messageId: testMessageId, targetLanguage: 'ur' });
+      .send({ messageId: translatableId, targetLanguage: 'ur' });
     expect(res1.status).toBe(200);
-    expect(res1.body.translatedText).toBeDefined();
+    expect(res1.body.translatedText).toBe('آپ کیسے ہیں');
+    expect(res1.body.fromCache).toBe(false);
 
     // Verify cache hit on second request
     const res2 = await request(app)
       .post('/api/translations')
       .set('Cookie', authCookie)
-      .send({ messageId: testMessageId, targetLanguage: 'ur' });
+      .send({ messageId: translatableId, targetLanguage: 'ur' });
     expect(res2.status).toBe(200);
     expect(res2.body.fromCache).toBe(true);
+    expect(res2.body.translatedText).toBe('آپ کیسے ہیں');
+  });
+
+  it('GET /api/focus-rooms/:id opens and stays accessible across refreshes', async () => {
+    if (!testFocusRoomId) return;
+    const res = await request(app)
+      .get(`/api/focus-rooms/${testFocusRoomId}`)
+      .set('Cookie', authCookie);
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe(testFocusRoomId);
+    expect(Array.isArray(res.body.participants)).toBe(true);
+  });
+
+  it('GET /api/dms returns populated Pakistani DM & Group DM conversations and GET /api/dms/:id resolves', async () => {
+    const listRes = await request(app).get('/api/dms').set('Cookie', authCookie);
+    expect(listRes.status).toBe(200);
+    expect(Array.isArray(listRes.body)).toBe(true);
+    expect(listRes.body.length).toBeGreaterThanOrEqual(6);
+
+    const firstDm = listRes.body[0];
+    const singleRes = await request(app).get(`/api/dms/${firstDm.id}`).set('Cookie', authCookie);
+    expect(singleRes.status).toBe(200);
+    expect(singleRes.body.id).toBe(firstDm.id);
+
+    const msgRes = await request(app)
+      .get(`/api/dms/${firstDm.id}/messages`)
+      .set('Cookie', authCookie);
+    expect(msgRes.status).toBe(200);
+    expect(Array.isArray(msgRes.body)).toBe(true);
+  });
+
+  afterAll(async () => {
+    const idsToDelete = [createdMessageId, createdTranslatableMsgId].filter(Boolean);
+    if (idsToDelete.length > 0) {
+      await prisma.message.deleteMany({ where: { id: { in: idsToDelete } } }).catch(() => {});
+    }
+    if (testPollId) {
+      const poll = await prisma.poll.findUnique({ where: { id: testPollId } }).catch(() => null);
+      if (poll?.messageId) {
+        await prisma.message.deleteMany({ where: { id: poll.messageId } }).catch(() => {});
+      }
+      await prisma.poll.deleteMany({ where: { id: testPollId } }).catch(() => {});
+    }
   });
 });

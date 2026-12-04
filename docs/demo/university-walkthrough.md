@@ -35,10 +35,10 @@ npm run db:seed:rich
 | Account | Username | Password | Role / Purpose |
 |---|---|---|---|
 | **Sneha Ali** | `sneha` | `demo1234` | **Sole Student Developer / Admin** (Primary evaluator account) |
-| **Jordan Lee** | `jordan` | `demo1234` | Fictional Peer / Multi-user chat collaborator |
-| **Alex Chen** | `alex` | `demo1234` | Fictional Peer / Voice & audio test partner |
-| **Maya Patel** | `maya` | `demo1234` | Fictional Community Member / Algorithms TA |
-| **Ayesha Khan**| `ayesha`| `demo1234` | Fictional Community Member / Study Organizer |
+| **Hamza Ahmed** | `hamza` | `demo1234` | Pakistani Peer / Backend & Multi-user chat collaborator |
+| **Fatima Zahra** | `fatima` | `demo1234` | Pakistani Peer / Voice & QA collaborator |
+| **Hira Malik** | `hira` | `demo1234` | Pakistani Community Member / Algorithms TA |
+| **Ayesha Khan**| `ayesha`| `demo1234` | Pakistani Community Member / Study Organizer |
 
 *Quick login buttons are available directly on the login page for instantaneous evaluator access.*
 
@@ -61,9 +61,9 @@ npm run db:seed:rich
 
 ### Step 4 & 5: Multi-User Real-Time Messaging
 - Open an Incognito / private browser window at [http://localhost:8088/](http://localhost:8088/).
-- Log in as **"Jordan Lee"** and navigate to `#general`.
+- Log in as **"Hamza Ahmed"** and navigate to `#general`.
 - In Browser 1 (Sneha), type in the composer: *"Testing real-time Socket.IO synchronization through Apache reverse proxy!"* and press **Enter**.
-- In Browser 2 (Jordan), observe the message appear **instantly without page refresh** via proxied WebSockets (`ws://localhost:8088/socket.io`).
+- In Browser 2 (Hamza), observe the message appear **instantly without page refresh** via proxied WebSockets (`ws://localhost:8088/socket.io`).
 - Refresh both browser windows to verify that messages persist in **PostgreSQL 18** and reload cleanly without 404 errors (SPA rewrite fallback).
 
 ### Step 6: WebRTC Real Voice Channel
@@ -86,7 +86,7 @@ npm run db:seed:rich
 
 ### Step 10: Anonymous Polls & Suggestions
 - In `#general`, locate an active poll or click **"Create Poll"**.
-- Submit a vote from Sneha and another from Jordan.
+- Submit a vote from Sneha and another from Hamza.
 - Point out that vote percentages and counts update immediately, while voter identities remain cryptographically anonymous via HMAC-SHA256 hashes.
 
 ### Step 11: Grounded AI Chat Assistant
@@ -96,10 +96,10 @@ npm run db:seed:rich
 - Point out that decisions and action items are strictly grounded in genuine conversation text (empty arrays `[]` when absent; no fabricated project tasks).
 
 ### Step 12: Instant Message Translation
-- Hover over any message in the chat feed (e.g. *"hello"* or *"good morning"*).
-- Click the **Translate** icon (`🌐`) and select **Urdu** (`ur`).
-- Observe the instant translation (*"ہیلو"* or *"صبح بخیر"*) powered by the demonstration dictionary.
-- Point out that if a term is not in the dictionary, it returns an honest unsupported status without prepending fake language tags.
+- Hover over any message in the chat feed (including Roman Urdu or English sentences).
+- Click the **Translate** icon (`🌐`) or select a language (`ur`, `en`, `ar`, `fr`, `es`) from its dropdown.
+- Observe the genuine translation with proper RTL (`dir="rtl"`) layout and Urdu Nastaliq typography, powered by Google Cloud Translation API v2 (when `GOOGLE_TRANSLATION_API_KEY` is configured in `apps/api/.env`) or the MyMemory REST Translation API.
+- Switch back to original text with **Show Original**, reopen with **(View Translation)**, or switch languages seamlessly.
 
 ### Step 13: Notifications & Preferences
 - In the bottom user panel, click the notification bell or gear icon.

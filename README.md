@@ -28,7 +28,7 @@ This project is an unofficial academic software engineering project created for 
 - **Verified Productivity Features**:
   1. **Collaborative Focus Rooms**: Server-authoritative Pomodoro timers (25m Focus / 5m Break / 15m Long Break) with synchronized multi-client countdown state.
   2. **Grounded AI Chat Assistant**: Strictly grounded conversation summarization with Zod schema validation, configurable `GEMINI_MODEL`, and deterministic local demonstration synthesis (returns empty arrays when decisions or tasks are absent; never invents unsupported project claims).
-  3. **Instant Message Translation**: On-demand message translation supporting Urdu, Arabic, French, Spanish, and English with database caching and cache invalidation on edits.
+  3. **Instant Message Translation**: On-demand message translation supporting Urdu (with RTL Nastaliq rendering), Arabic (RTL), French, Spanish, and English via Google Cloud Translation API v2 (`GOOGLE_TRANSLATION_API_KEY`) or MyMemory REST API fallback, with PostgreSQL caching and automatic cache invalidation on message edits.
   4. **Anonymous Polls & Suggestions**: Cryptographically anonymous voting utilizing HMAC-SHA256 voter hashes to guarantee ballot secrecy with uniqueness enforcement.
   5. **File Attachments & Previews**: Multipart uploads with size/MIME validation and inline image previews.
   6. **Universal Search & Notifications**: Channel and message query indexing with configurable desktop sound preferences.
@@ -54,11 +54,11 @@ npm install
 # Apply schema migrations
 npm run db:migrate
 
-# Seed core evaluation accounts (sneha, jordan, alex)
+# Seed core evaluation accounts (sneha, hamza, fatima)
 npm run db:seed
 
-# (Recommended for Evaluation) Seed rich multi-week community data:
-# 750+ realistic messages, 13 active student personalities, and DMs
+# (Recommended for Evaluation) Seed rich multi-week Pakistani student community data:
+# Realistic campus conversations, 13 student profiles, 6 Pakistani DMs, and FYP Group DM
 npm run db:seed:rich
 ```
 
@@ -131,10 +131,11 @@ The application is served through XAMPP Apache, with Node.js and PostgreSQL as s
 | User | Username | Email | Role / Profile |
 |---|---|---|---|
 | **Sneha Ali** | `sneha` | `sneha@demo.local` | **Sole Student Developer** / Owner of TUF Study Hub & Developer Community |
-| **Jordan Lee** | `jordan` | `jordan@demo.local` | Fictional Peer / Study collaborator |
-| **Alex Chen** | `alex` | `alex@demo.local` | Fictional Peer / QA reviewer |
-| *Maya Patel* | `maya` | `maya@demo.local` | Fictional Community Member / Algorithms TA |
-| *Ayesha Khan* | `ayesha` | `ayesha@demo.local` | Fictional Community Member / Study Organizer |
+| **Hamza Ahmed** | `hamza` | `hamza@demo.local` | Pakistani CS Peer / Backend & DBMS Study Collaborator |
+| **Fatima Zahra** | `fatima` | `fatima@demo.local` | Pakistani SE Senior / React & QA Partner |
+| *Ayesha Khan* | `ayesha` | `ayesha@demo.local` | Pakistani SE Student / Study Organizer |
+| *Bilal Hassan* | `bilal` | `bilal@demo.local` | Pakistani CS Undergrad / Gaming & Voice Regular |
+| *Hira Malik* | `hira` | `hira@demo.local` | Pakistani Algorithms TA / Study Group Lead |
 
 *Quick login buttons are available on the login page for instantaneous evaluator access.*
 
@@ -149,7 +150,7 @@ npm run typecheck
 # Run production build across all workspaces
 npm run build
 
-# Run all 57 unit, integration, and security authorization tests
+# Run all 64 unit, integration, and security authorization tests
 npm run test:api
 
 # Run live multi-user real-time Playwright E2E verification (XAMPP Apache Server)

@@ -27,12 +27,14 @@ interface MessageComposerProps {
   placeholder: string;
   onSendMessage: (content: string, replyToId?: string | null, attachmentIds?: string[]) => Promise<void>;
   channelId?: string;
+  allowPoll?: boolean;
 }
 
 export const MessageComposer: React.FC<MessageComposerProps> = ({
   placeholder,
   onSendMessage,
   channelId,
+  allowPoll = true,
 }) => {
   const [content, setContent] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -237,13 +239,15 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
         </button>
 
         {/* Poll Button */}
-        <button
-          onClick={() => openModal('createPoll')}
-          title="Create a Poll"
-          className="text-[#b5bac1] hover:text-[#5865f2] mr-3 shrink-0 transition-colors"
-        >
-          <BarChart2 className="w-5 h-5" />
-        </button>
+        {allowPoll && (
+          <button
+            onClick={() => openModal('createPoll')}
+            title="Create a Poll"
+            className="text-[#b5bac1] hover:text-[#5865f2] mr-3 shrink-0 transition-colors"
+          >
+            <BarChart2 className="w-5 h-5" />
+          </button>
+        )}
 
         <textarea
           rows={1}

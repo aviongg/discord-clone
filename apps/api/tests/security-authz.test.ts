@@ -1,12 +1,14 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app';
+import { prisma } from '../src/database/prisma';
 
 const app = createApp();
 
 describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests', () => {
   let snehaCookie: string;
   let outsiderCookie: string;
+  let outsiderUserId: string;
   let privateServerId: string;
   let privateChannelId: string;
   let privateMessageId: string;
@@ -36,6 +38,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
     });
     expect(outsiderRes.status).toBe(201);
     outsiderCookie = outsiderRes.headers['set-cookie'][0];
+    outsiderUserId = outsiderRes.body.user.id;
 
     // 3. Sneha creates an isolated private server
     const serverRes = await request(app)
@@ -78,7 +81,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
     pollOptionA = pollRes.body.options[0].id;
     pollOptionB = pollRes.body.options[1].id;
 
-    // 7. Sneha creates a DM with jordan
+    // 7. Sneha creates a DM with hamza
     const friendLookup = await request(app).get('/api/friends').set('Cookie', snehaCookie);
     const friendId = friendLookup.body?.[0]?.friendId || friendLookup.body?.[0]?.user?.id;
     if (friendId) {
@@ -318,5 +321,14 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
       expect(res.body.phase).toBe('IDLE');
       expect(res.body.remainingSeconds).toBe(1500);
     });
+  });
+
+  afterAll(async () => {
+    if (privateServerId) {
+      await prisma.server.deleteMany({ where: { id: privateServerId } }).catch(() => {});
+    }
+    if (outsiderUserId) {
+      await prisma.user.deleteMany({ where: { id: outsiderUserId } }).catch(() => {});
+    }
   });
 });
