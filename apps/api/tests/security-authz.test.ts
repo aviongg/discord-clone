@@ -1,12 +1,14 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app';
+import { prisma } from '../src/database/prisma';
 
 const app = createApp();
 
 describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests', () => {
   let snehaCookie: string;
   let outsiderCookie: string;
+  let outsiderUserId: string;
   let privateServerId: string;
   let privateChannelId: string;
   let privateMessageId: string;
@@ -36,6 +38,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
     });
     expect(outsiderRes.status).toBe(201);
     outsiderCookie = outsiderRes.headers['set-cookie'][0];
+    outsiderUserId = outsiderRes.body.user.id;
 
     // 3. Sneha creates an isolated private server
     const serverRes = await request(app)
@@ -78,7 +81,7 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
     pollOptionA = pollRes.body.options[0].id;
     pollOptionB = pollRes.body.options[1].id;
 
-    // 7. Sneha creates a DM with jordan
+    // 7. Sneha creates a DM with hamza
     const friendLookup = await request(app).get('/api/friends').set('Cookie', snehaCookie);
     const friendId = friendLookup.body?.[0]?.friendId || friendLookup.body?.[0]?.user?.id;
     if (friendId) {
@@ -141,6 +144,70 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
         .send({ content: 'Tampered content' });
       expect([400, 403]).toContain(res.status);
       expect(res.body.error).toMatch(/only the author/i);
+    });
+
+    it('Blocks outsider from reacting to private channel or private DM messages (403)', async () => {
+      const chReactRes = await request(app)
+        .post(`/api/messages/${privateMessageId}/reactions`)
+        .set('Cookie', outsiderCookie)
+        .send({ emoji: '👍' });
+      expect(chReactRes.status).toBe(403);
+      expect(chReactRes.body.error).toMatch(/access denied/i);
+
+      if (dmConversationId) {
+        const dmMsgRes = await request(app)
+          .post(`/api/dms/${dmConversationId}/messages`)
+          .set('Cookie', snehaCookie)
+          .send({ content: 'Private DM security audit note' });
+        expect(dmMsgRes.status).toBe(201);
+        const privateDmMsgId = dmMsgRes.body.id;
+
+        const readDmRes = await request(app)
+          .get(`/api/dms/${dmConversationId}/messages`)
+          .set('Cookie', outsiderCookie);
+        expect(readDmRes.status).toBe(403);
+
+        const reactDmRes = await request(app)
+          .post(`/api/messages/${privateDmMsgId}/reactions`)
+          .set('Cookie', outsiderCookie)
+          .send({ emoji: '🔥' });
+        expect(reactDmRes.status).toBe(403);
+
+        await prisma.message.deleteMany({ where: { id: privateDmMsgId } }).catch(() => {});
+      }
+    });
+
+    it('Blocks outsider from downloading private attachments (403)', async () => {
+      const uploadRes = await request(app)
+        .post('/api/attachments/upload')
+        .set('Cookie', snehaCookie)
+        .attach('file', Buffer.from('private-attachment-bytes'), 'secret.txt');
+      expect(uploadRes.status).toBe(201);
+      const attachmentId = uploadRes.body.id;
+
+      try {
+        // Blocked when unlinked
+        const unlinkedDownload = await request(app)
+          .get(`/api/attachments/${attachmentId}/download`)
+          .set('Cookie', outsiderCookie);
+        expect(unlinkedDownload.status).toBe(403);
+
+        // Attach to private channel message and verify still blocked
+        const attachedMsg = await request(app)
+          .post(`/api/channels/${privateChannelId}/messages`)
+          .set('Cookie', snehaCookie)
+          .send({ content: 'Private attachment test', attachmentIds: [attachmentId] });
+        expect(attachedMsg.status).toBe(201);
+
+        const linkedDownload = await request(app)
+          .get(`/api/attachments/${attachmentId}/download`)
+          .set('Cookie', outsiderCookie);
+        expect(linkedDownload.status).toBe(403);
+
+        await prisma.message.deleteMany({ where: { id: attachedMsg.body.id } }).catch(() => {});
+      } finally {
+        await prisma.attachment.deleteMany({ where: { id: attachmentId } }).catch(() => {});
+      }
     });
   });
 
@@ -318,5 +385,14 @@ describe('Security & Object-Level Authorization (BOLA/IDOR) & Concurrency Tests'
       expect(res.body.phase).toBe('IDLE');
       expect(res.body.remainingSeconds).toBe(1500);
     });
+  });
+
+  afterAll(async () => {
+    if (privateServerId) {
+      await prisma.server.deleteMany({ where: { id: privateServerId } }).catch(() => {});
+    }
+    if (outsiderUserId) {
+      await prisma.user.deleteMany({ where: { id: outsiderUserId } }).catch(() => {});
+    }
   });
 });

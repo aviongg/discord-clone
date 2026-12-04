@@ -9,6 +9,8 @@ interface NotificationState {
   channelUnreads: Record<string, number>;
   serverUnreads: Record<string, number>;
   dmUnreads: Record<string, number>;
+  channelLastReadAt: Record<string, string>;
+  dmLastReadAt: Record<string, string>;
   soundEnabled: boolean;
 
   fetchUnreads: () => Promise<void>;
@@ -24,6 +26,8 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   channelUnreads: {},
   serverUnreads: {},
   dmUnreads: {},
+  channelLastReadAt: {},
+  dmLastReadAt: {},
   soundEnabled: localStorage.getItem('discord_sound_enabled') !== 'false',
 
   fetchUnreads: async () => {
@@ -32,12 +36,16 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
         channelUnreads: Record<string, number>;
         serverUnreads: Record<string, number>;
         dmUnreads: Record<string, number>;
+        channelLastReadAt?: Record<string, string>;
+        dmLastReadAt?: Record<string, string>;
       }>('/api/notifications/unreads');
 
       set({
         channelUnreads: data.channelUnreads || {},
         serverUnreads: data.serverUnreads || {},
         dmUnreads: data.dmUnreads || {},
+        channelLastReadAt: data.channelLastReadAt || {},
+        dmLastReadAt: data.dmLastReadAt || {},
       });
     } catch (_) {}
   },
@@ -64,6 +72,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       return {
         channelUnreads: newChannelUnreads,
         serverUnreads: newServerUnreads,
+        channelLastReadAt: { ...state.channelLastReadAt, [channelId]: new Date().toISOString() },
       };
     });
 
@@ -80,7 +89,10 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       if (!state.dmUnreads[directConversationId]) return state;
       const newDmUnreads = { ...state.dmUnreads };
       delete newDmUnreads[directConversationId];
-      return { dmUnreads: newDmUnreads };
+      return {
+        dmUnreads: newDmUnreads,
+        dmLastReadAt: { ...state.dmLastReadAt, [directConversationId]: new Date().toISOString() },
+      };
     });
 
     try {

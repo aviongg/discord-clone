@@ -45,7 +45,7 @@ async function testXamppE2E() {
   console.log('✓ Captured: 01-main-interface-1440x900.png');
 
   // ==========================================
-  // Context 2: Jordan Lee (1920x1080)
+  // Context 2: Hamza Ahmed (1920x1080)
   // ==========================================
   const context2 = await browser.newContext({
     viewport: { width: 1920, height: 1080 },
@@ -54,11 +54,11 @@ async function testXamppE2E() {
   const page2 = await context2.newPage();
   await page2.goto(XAMPP_URL);
   await page2.waitForLoadState('networkidle');
-  await page2.click('text="Jordan Lee"');
+  await page2.click('text="Hamza Ahmed"');
   await page2.waitForSelector('text="TUF Study Hub"', { timeout: 10000 });
   await page2.click('text="general"');
   await page2.waitForTimeout(1000);
-  console.log('✓ Jordan authenticated in separate session through Apache');
+  console.log('✓ Hamza authenticated in separate session through Apache');
 
   // Multi-user Real-Time Message Test through Apache Reverse Proxy
   const liveMessage = `Live XAMPP Reverse-Proxy Message at ${Date.now()}`;
@@ -67,9 +67,9 @@ async function testXamppE2E() {
   await textarea1.press('Enter');
   console.log('   Sneha sent real-time message through Apache...');
 
-  // Verify Jordan receives it via Apache proxied Socket.IO WebSocket
+  // Verify Hamza receives it via Apache proxied Socket.IO WebSocket
   await page2.waitForSelector(`text="${liveMessage}"`, { timeout: 8000 });
-  console.log('✓ Jordan received real-time socket message through Apache /socket.io!');
+  console.log('✓ Hamza received real-time socket message through Apache /socket.io!');
 
   // Capture Screenshot 2: Channel Conversations (1920x1080)
   await page2.screenshot({ path: path.join(SCREENSHOT_DIR, '02-channel-conversations-1920x1080.png') });

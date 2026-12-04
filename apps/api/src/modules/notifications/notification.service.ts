@@ -43,12 +43,17 @@ export class NotificationService {
     const channelUnreads: Record<string, number> = {};
     const serverUnreads: Record<string, number> = {};
     const dmUnreads: Record<string, number> = {};
+    const channelLastReadAt: Record<string, string> = {};
+    const dmLastReadAt: Record<string, string> = {};
 
     // 4. Calculate unread counts for channels
     for (const sm of serverMemberships) {
       let serverTotal = 0;
       for (const ch of sm.server.channels) {
         const lastRead = channelReadMap.get(ch.id);
+        if (lastRead) {
+          channelLastReadAt[ch.id] = lastRead.toISOString();
+        }
         const count = await prisma.message.count({
           where: {
             channelId: ch.id,
@@ -70,6 +75,9 @@ export class NotificationService {
     // 5. Calculate unread counts for DMs
     for (const dm of dmMemberships) {
       const lastRead = dmReadMap.get(dm.conversationId);
+      if (lastRead) {
+        dmLastReadAt[dm.conversationId] = lastRead.toISOString();
+      }
       const count = await prisma.message.count({
         where: {
           directConversationId: dm.conversationId,
@@ -87,6 +95,8 @@ export class NotificationService {
       channelUnreads,
       serverUnreads,
       dmUnreads,
+      channelLastReadAt,
+      dmLastReadAt,
     };
   }
 

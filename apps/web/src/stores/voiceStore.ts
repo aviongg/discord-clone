@@ -11,6 +11,14 @@ const RTC_CONFIG: RTCConfiguration = {
   ],
 };
 
+export type MicPermissionState = 'unknown' | 'granted' | 'denied' | 'unavailable' | 'timeout';
+export type RtcPeerSummaryState = 'idle' | 'waiting_for_peers' | 'negotiating' | 'connected' | 'failed';
+
+export interface AudioDeviceOption {
+  deviceId: string;
+  label: string;
+}
+
 interface VoiceStoreState {
   isConnected: boolean;
   isConnecting: boolean;
@@ -22,40 +30,183 @@ interface VoiceStoreState {
   serverVoiceUsers: Record<string, VoiceParticipant[]>; // channelId -> VoiceParticipant[]
   isMuted: boolean;
   isDeafened: boolean;
-  speakingUsers: Set<string>; // socketIds speaking
+  speakingUsers: Set<string>; // socketIds or 'self'
+  micPermission: MicPermissionState;
+  hasRealMic: boolean;
+  audioInputs: AudioDeviceOption[];
+  selectedDeviceId: string | null;
+  rtcStatus: RtcPeerSummaryState;
+  peerConnectionStates: Record<string, string>;
+  voiceError: string | null;
 
   joinVoice: (channel: { id: string; name: string }, server: { id: string; name: string }) => Promise<void>;
   leaveVoice: () => void;
   toggleMute: () => void;
   toggleDeafen: () => void;
+  selectInputDevice: (deviceId: string) => Promise<void>;
+  refreshAudioDevices: () => Promise<void>;
   fetchChannelParticipants: (channelId: string) => Promise<void>;
   initVoiceSocketListeners: () => void;
+  clearVoiceError: () => void;
 }
 
-// Internal connection references outside react state to avoid re-renders
+// Internal connection references outside React state to avoid unnecessary re-renders
 let localStream: MediaStream | null = null;
 const peers = new Map<string, RTCPeerConnection>();
 const audioElements = new Map<string, HTMLAudioElement>();
 let listenersInitialized = false;
+let localAnalyserCtx: AudioContext | null = null;
+let localMeterInterval: ReturnType<typeof setInterval> | null = null;
+let lastLocalSpeaking = false;
 
-// Helper to obtain audio stream or synthetic silent stream if mic unavailable
-async function getMediaStream(): Promise<MediaStream> {
+function computeRtcStatus(
+  isSignalingConnected: boolean,
+  peerStates: Record<string, string>
+): RtcPeerSummaryState {
+  if (!isSignalingConnected) return 'idle';
+  const entries = Object.values(peerStates);
+  if (entries.length === 0) return 'waiting_for_peers';
+  if (entries.some(s => s === 'connected')) return 'connected';
+  if (entries.some(s => s === 'connecting' || s === 'new')) return 'negotiating';
+  if (entries.every(s => s === 'failed' || s === 'closed' || s === 'disconnected')) return 'failed';
+  return 'negotiating';
+}
+
+function stopLocalMeter() {
+  if (localMeterInterval) {
+    clearInterval(localMeterInterval);
+    localMeterInterval = null;
+  }
+  if (localAnalyserCtx) {
+    localAnalyserCtx.close().catch(() => {});
+    localAnalyserCtx = null;
+  }
+  lastLocalSpeaking = false;
+}
+
+function startLocalMeter(stream: MediaStream, socket: ReturnType<typeof getSocket>, get: any, set: any) {
+  stopLocalMeter();
   try {
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-    }
-  } catch (err) {
-    console.warn('Microphone access unavailable or denied, falling back to synthetic audio stream:', err);
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx || stream.getAudioTracks().length === 0) return;
+    const ctx = new AudioCtx();
+    localAnalyserCtx = ctx;
+    const src = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 256;
+    src.connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+
+    localMeterInterval = setInterval(() => {
+      const { isConnected, isMuted, channelId } = get();
+      if (!isConnected || !channelId) return;
+
+      let speaking = false;
+      if (!isMuted) {
+        analyser.getByteFrequencyData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) sum += data[i];
+        const avg = sum / data.length;
+        speaking = avg > 12;
+      }
+
+      if (speaking !== lastLocalSpeaking) {
+        lastLocalSpeaking = speaking;
+        set((state: VoiceStoreState) => {
+          const next = new Set(state.speakingUsers);
+          if (speaking) {
+            if (socket.id) next.add(socket.id);
+            next.add('self');
+          } else {
+            if (socket.id) next.delete(socket.id);
+            next.delete('self');
+          }
+          return { speakingUsers: next };
+        });
+        socket.emit('voice:speaking', { channelId, isSpeaking: speaking });
+      }
+    }, 150);
+  } catch (_) {}
+}
+
+async function enumerateMicrophones(): Promise<AudioDeviceOption[]> {
+  try {
+    if (!navigator.mediaDevices?.enumerateDevices) return [];
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices
+      .filter(d => d.kind === 'audioinput')
+      .map((d, idx) => ({
+        deviceId: d.deviceId,
+        label: d.label || `Microphone ${idx + 1}`,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+async function acquireAudioStream(deviceId?: string | null): Promise<{
+  stream: MediaStream;
+  permission: MicPermissionState;
+  hasRealMic: boolean;
+  error: string | null;
+}> {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    const fallbackCtx = (() => {
+      try {
+        const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+        return new Ctx().createMediaStreamDestination().stream;
+      } catch {
+        return new MediaStream();
+      }
+    })();
+    return {
+      stream: fallbackCtx,
+      permission: 'unavailable',
+      hasRealMic: false,
+      error: 'Browser mediaDevices API unavailable. Joined listen-only/synthetic session.',
+    };
   }
 
-  // Fallback synthetic silent stream (safe for CI, headless browsers, or no mic)
   try {
-    const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-    const destination = audioCtx.createMediaStreamDestination();
-    return destination.stream;
-  } catch (err) {
-    console.warn('AudioContext fallback failed, creating empty MediaStream:', err);
-    return new MediaStream();
+    const audioConstraint: MediaTrackConstraints | boolean = deviceId
+      ? { deviceId: { exact: deviceId } }
+      : true;
+    const stream = await Promise.race<MediaStream | null>([
+      navigator.mediaDevices.getUserMedia({ audio: audioConstraint, video: false }),
+      new Promise<null>(resolve => setTimeout(() => resolve(null), 2000)),
+    ]);
+
+    if (stream) {
+      return {
+        stream,
+        permission: 'granted',
+        hasRealMic: true,
+        error: null,
+      };
+    }
+
+    const fallback = new (window.AudioContext || (window as any).webkitAudioContext)()
+      .createMediaStreamDestination().stream;
+    return {
+      stream: fallback,
+      permission: 'timeout',
+      hasRealMic: false,
+      error: 'Microphone prompt timed out; joined in listen-only synthetic fallback mode.',
+    };
+  } catch (err: any) {
+    const denied = err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError';
+    const permission: MicPermissionState = denied ? 'denied' : 'unavailable';
+    const message = denied
+      ? 'Microphone permission was denied in your browser. Enable mic permissions to transmit voice.'
+      : `No usable microphone detected (${err?.message || 'device error'}). Joined listen-only.`;
+    let fallback: MediaStream;
+    try {
+      const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+      fallback = new Ctx().createMediaStreamDestination().stream;
+    } catch {
+      fallback = new MediaStream();
+    }
+    return { stream: fallback, permission, hasRealMic: false, error: message };
   }
 }
 
@@ -71,16 +222,63 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
   isMuted: false,
   isDeafened: false,
   speakingUsers: new Set(),
+  micPermission: 'unknown',
+  hasRealMic: false,
+  audioInputs: [],
+  selectedDeviceId: null,
+  rtcStatus: 'idle',
+  peerConnectionStates: {},
+  voiceError: null,
+
+  clearVoiceError: () => set({ voiceError: null }),
+
+  refreshAudioDevices: async () => {
+    const audioInputs = await enumerateMicrophones();
+    set(state => {
+      const stillPresent =
+        !state.selectedDeviceId || audioInputs.some(d => d.deviceId === state.selectedDeviceId);
+      return {
+        audioInputs,
+        selectedDeviceId: stillPresent ? state.selectedDeviceId : audioInputs[0]?.deviceId || null,
+        ...(state.isConnected && state.selectedDeviceId && !stillPresent
+          ? { voiceError: 'Selected audio input device was disconnected.' }
+          : {}),
+      };
+    });
+  },
 
   initVoiceSocketListeners: () => {
     if (listenersInitialized) return;
     listenersInitialized = true;
     const socket = getSocket();
 
+    // Clean disconnect on page refresh or tab close
+    window.addEventListener('beforeunload', () => {
+      const chId = get().channelId;
+      if (chId) {
+        socket.emit(SOCKET_EVENTS.VOICE_LEAVE, { channelId: chId });
+      }
+    });
+
+    if (navigator.mediaDevices?.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', () => {
+        get().refreshAudioDevices();
+      });
+    }
+
+    // Re-sync voice state if Socket.IO reconnects
+    socket.on('disconnect', () => {
+      if (get().isConnected) {
+        set({ rtcStatus: 'idle', voiceError: 'Socket connection lost. Reconnecting voice signaling...' });
+      }
+    });
+
     // 1. Initial participant list after joining
-    socket.on(SOCKET_EVENTS.VOICE_PARTICIPANTS, async ({ channelId, participants }: { channelId: string; participants: VoiceParticipant[] }) => {
-      set({ participants });
-      // As the new joiner, initiate offer to all existing participants
+    socket.on(SOCKET_EVENTS.VOICE_PARTICIPANTS, async ({ participants }: { channelId: string; participants: VoiceParticipant[] }) => {
+      set({
+        participants,
+        rtcStatus: participants.some(p => p.socketId !== socket.id) ? 'negotiating' : 'waiting_for_peers',
+      });
       for (const peer of participants) {
         if (peer.socketId !== socket.id) {
           await createPeerConnectionAndOffer(peer.socketId, socket, set, get);
@@ -92,16 +290,29 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
     socket.on(SOCKET_EVENTS.VOICE_PEER_JOINED, (participant: VoiceParticipant) => {
       set(state => {
         if (state.participants.some(p => p.socketId === participant.socketId)) return state;
-        return { participants: [...state.participants, participant] };
+        return {
+          participants: [...state.participants, participant],
+          rtcStatus:
+            state.rtcStatus === 'waiting_for_peers' ? 'negotiating' : state.rtcStatus,
+        };
       });
     });
 
     // 3. Peer left
     socket.on(SOCKET_EVENTS.VOICE_PEER_LEFT, ({ socketId }: { socketId: string }) => {
       cleanupPeer(socketId);
-      set(state => ({
-        participants: state.participants.filter(p => p.socketId !== socketId),
-      }));
+      set(state => {
+        const nextStates = { ...state.peerConnectionStates };
+        delete nextStates[socketId];
+        const nextSpeaking = new Set(state.speakingUsers);
+        nextSpeaking.delete(socketId);
+        return {
+          participants: state.participants.filter(p => p.socketId !== socketId),
+          peerConnectionStates: nextStates,
+          speakingUsers: nextSpeaking,
+          rtcStatus: computeRtcStatus(state.isConnected, nextStates),
+        };
+      });
     });
 
     // 4. WebRTC Offer received
@@ -150,7 +361,17 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
       }));
     });
 
-    // 8. Server-wide voice channel participant updates
+    // 8. Speaking activity indicator
+    socket.on('voice:speaking', ({ socketId, isSpeaking }: { socketId: string; isSpeaking: boolean }) => {
+      set(state => {
+        const next = new Set(state.speakingUsers);
+        if (isSpeaking) next.add(socketId);
+        else next.delete(socketId);
+        return { speakingUsers: next };
+      });
+    });
+
+    // 9. Server-wide voice channel participant updates
     socket.on('voice:channel-users-updated', ({ channelId, participants }: { channelId: string; participants: VoiceParticipant[] }) => {
       set(state => ({
         serverVoiceUsers: {
@@ -159,30 +380,70 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
         },
       }));
     });
+
+    // 10. Expose peer diagnostics for automated verification
+    (window as any).__voiceDiagnostics = async () => {
+      const results: Record<string, any> = {};
+      for (const [sid, pc] of peers.entries()) {
+        const stats = await pc.getStats();
+        const rtp: any[] = [];
+        stats.forEach(report => {
+          if (report.type === 'outbound-rtp' || report.type === 'inbound-rtp') {
+            rtp.push({
+              type: report.type,
+              kind: report.kind,
+              bytesSent: (report as any).bytesSent,
+              bytesReceived: (report as any).bytesReceived,
+              packetsSent: (report as any).packetsSent,
+              packetsReceived: (report as any).packetsReceived,
+            });
+          }
+        });
+        results[sid] = {
+          connectionState: pc.connectionState,
+          iceConnectionState: pc.iceConnectionState,
+          rtp,
+        };
+      }
+      return {
+        isConnected: get().isConnected,
+        rtcStatus: get().rtcStatus,
+        micPermission: get().micPermission,
+        hasRealMic: get().hasRealMic,
+        peers: results,
+      };
+    };
   },
 
   joinVoice: async (channel, server) => {
     const socket = getSocket();
     get().initVoiceSocketListeners();
 
-    // Leave any currently connected channel first
     if (get().isConnected) {
       get().leaveVoice();
     }
 
-    set({ isConnecting: true });
+    set({ isConnecting: true, voiceError: null });
 
     try {
-      // 1. Get audio stream
-      localStream = await getMediaStream();
+      const { selectedDeviceId, isMuted } = get();
+      const acquired = await acquireAudioStream(selectedDeviceId);
+      localStream = acquired.stream;
 
-      // Apply initial mute state
-      const { isMuted } = get();
-      localStream.getAudioTracks().forEach(track => {
-        track.enabled = !isMuted;
-      });
+      // Monitor device list & handle unexpected track ended
+      const inputs = await enumerateMicrophones();
+      const activeTrack = localStream.getAudioTracks()[0];
+      const activeDeviceId = activeTrack?.getSettings?.().deviceId || selectedDeviceId || inputs[0]?.deviceId || null;
 
-      // 2. Join voice channel socket room
+      if (activeTrack) {
+        activeTrack.enabled = !isMuted;
+        activeTrack.onended = () => {
+          set({ voiceError: 'Audio input track ended unexpectedly (microphone unplugged).' });
+        };
+      }
+
+      startLocalMeter(localStream, socket, get, set);
+
       socket.emit(SOCKET_EVENTS.VOICE_JOIN, { channelId: channel.id });
 
       set({
@@ -192,11 +453,53 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
         channelName: channel.name,
         serverId: server.id,
         serverName: server.name,
+        micPermission: acquired.permission,
+        hasRealMic: acquired.hasRealMic,
+        audioInputs: inputs,
+        selectedDeviceId: activeDeviceId,
+        voiceError: acquired.error,
+        rtcStatus: 'waiting_for_peers',
+        peerConnectionStates: {},
       });
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to join voice channel:', err);
-      set({ isConnecting: false });
+      set({
+        isConnecting: false,
+        rtcStatus: 'failed',
+        voiceError: err?.message || 'Failed to initialize voice session.',
+      });
     }
+  },
+
+  selectInputDevice: async (deviceId: string) => {
+    set({ selectedDeviceId: deviceId });
+    if (!get().isConnected) return;
+
+    const acquired = await acquireAudioStream(deviceId);
+    const oldStream = localStream;
+    localStream = acquired.stream;
+    const newTrack = localStream.getAudioTracks()[0];
+    if (newTrack) {
+      newTrack.enabled = !get().isMuted;
+    }
+
+    // Replace sender track cleanly across all live RTCPeerConnections
+    for (const pc of peers.values()) {
+      const sender = pc.getSenders().find(s => s.track?.kind === 'audio');
+      if (sender && newTrack) {
+        await sender.replaceTrack(newTrack).catch(() => {});
+      }
+    }
+
+    if (oldStream) {
+      oldStream.getTracks().forEach(t => t.stop());
+    }
+    startLocalMeter(localStream, getSocket(), get, set);
+    set({
+      micPermission: acquired.permission,
+      hasRealMic: acquired.hasRealMic,
+      voiceError: acquired.error,
+    });
   },
 
   leaveVoice: () => {
@@ -207,13 +510,13 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
       socket.emit(SOCKET_EVENTS.VOICE_LEAVE, { channelId });
     }
 
-    // Stop local tracks
+    stopLocalMeter();
+
     if (localStream) {
       localStream.getTracks().forEach(t => t.stop());
       localStream = null;
     }
 
-    // Close all peer connections
     for (const [socketId] of peers.entries()) {
       cleanupPeer(socketId);
     }
@@ -228,6 +531,10 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
       serverId: null,
       serverName: null,
       participants: [],
+      speakingUsers: new Set(),
+      rtcStatus: 'idle',
+      peerConnectionStates: {},
+      voiceError: null,
     });
   },
 
@@ -256,7 +563,6 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
   toggleDeafen: () => {
     const { isDeafened, isMuted, channelId } = get();
     const newDeafened = !isDeafened;
-    // If deafening, also mute; if undeafening, preserve previous mute state
     const newMuted = newDeafened ? true : isMuted;
 
     if (localStream) {
@@ -265,7 +571,6 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
       });
     }
 
-    // Mute/unmute all remote audio elements
     audioElements.forEach(audio => {
       audio.muted = newDeafened;
     });
@@ -307,14 +612,12 @@ function getOrCreatePeerConnection(
   pc = new RTCPeerConnection(RTC_CONFIG);
   peers.set(targetSocketId, pc);
 
-  // Add local audio tracks to peer connection
   if (localStream) {
     localStream.getAudioTracks().forEach(track => {
       pc!.addTrack(track, localStream!);
     });
   }
 
-  // Handle ICE candidates
   pc.onicecandidate = event => {
     if (event.candidate) {
       socket.emit(SOCKET_EVENTS.VOICE_ICE_CANDIDATE, {
@@ -324,7 +627,6 @@ function getOrCreatePeerConnection(
     }
   };
 
-  // Handle remote track
   pc.ontrack = event => {
     let audio = audioElements.get(targetSocketId);
     if (!audio) {
@@ -338,7 +640,19 @@ function getOrCreatePeerConnection(
   };
 
   pc.onconnectionstatechange = () => {
-    if (pc?.connectionState === 'disconnected' || pc?.connectionState === 'failed' || pc?.connectionState === 'closed') {
+    const connState = pc?.connectionState || 'new';
+    set((state: VoiceStoreState) => {
+      const nextStates = { ...state.peerConnectionStates, [targetSocketId]: connState };
+      return {
+        peerConnectionStates: nextStates,
+        rtcStatus: computeRtcStatus(state.isConnected, nextStates),
+        ...(connState === 'failed'
+          ? { voiceError: 'WebRTC peer audio connection failed (ICE/NAT unreachable).' }
+          : {}),
+      };
+    });
+
+    if (connState === 'failed' || connState === 'closed') {
       cleanupPeer(targetSocketId);
     }
   };

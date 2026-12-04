@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ServerMember } from '@discord-clone/shared';
+import { useUIStore } from '../../stores/uiStore';
 import { ShieldAlert, ShieldCheck, Search } from 'lucide-react';
 
 interface MembersSidebarProps {
@@ -7,6 +8,7 @@ interface MembersSidebarProps {
 }
 
 export const MembersSidebar: React.FC<MembersSidebarProps> = ({ members }) => {
+  const { setProfilePopover } = useUIStore();
   const [searchQuery, setSearchQuery] = useState('');
 
   const filtered = members.filter(m =>
@@ -28,7 +30,7 @@ export const MembersSidebar: React.FC<MembersSidebarProps> = ({ members }) => {
     }
     if (role === 'ADMIN' || role === 'MODERATOR') {
       return (
-        <span title="Moderator" className="inline-flex items-center ml-1 shrink-0">
+        <span title={role} className="inline-flex items-center ml-1 shrink-0">
           <ShieldCheck className="w-3.5 h-3.5 text-[#5865f2]" />
         </span>
       );
@@ -60,18 +62,19 @@ export const MembersSidebar: React.FC<MembersSidebarProps> = ({ members }) => {
           </h3>
           <div className="space-y-0.5">
             {onlineMembers.map(m => (
-              <div
+              <button
                 key={m.id}
-                className="flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-[#35373c]/50 cursor-pointer transition-colors group"
+                onClick={() => setProfilePopover({ user: m.user, role: m.role })}
+                className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-[#35373c]/60 cursor-pointer transition-colors group text-left"
               >
-                <div className="relative w-8 h-8 rounded-full overflow-hidden shrink-0">
+                <div className="relative w-8 h-8 rounded-full shrink-0">
                   <img
                     src={m.user.avatar || 'https://api.dicebear.com/7.x/bottts/svg?seed=user'}
                     alt={m.user.displayName}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full rounded-full object-cover"
                   />
                   <span
-                    className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[#2b2d31] ${
+                    className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#2b2d31] ${
                       m.user.status === 'online'
                         ? 'bg-[#23a559]'
                         : m.user.status === 'idle'
@@ -80,7 +83,7 @@ export const MembersSidebar: React.FC<MembersSidebarProps> = ({ members }) => {
                     }`}
                   />
                 </div>
-                <div className="flex flex-col truncate">
+                <div className="flex flex-col min-w-0 flex-1">
                   <div className="flex items-center text-sm font-medium text-[#dbdee1] group-hover:text-white truncate">
                     <span className="truncate">{m.nickname || m.user.displayName}</span>
                     {renderRoleBadge(m.role)}
@@ -91,7 +94,7 @@ export const MembersSidebar: React.FC<MembersSidebarProps> = ({ members }) => {
                     </span>
                   )}
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -105,24 +108,25 @@ export const MembersSidebar: React.FC<MembersSidebarProps> = ({ members }) => {
           </h3>
           <div className="space-y-0.5 opacity-60">
             {offlineMembers.map(m => (
-              <div
+              <button
                 key={m.id}
-                className="flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-[#35373c]/50 cursor-pointer transition-colors group"
+                onClick={() => setProfilePopover({ user: m.user, role: m.role })}
+                className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md hover:bg-[#35373c]/60 cursor-pointer transition-colors group text-left"
               >
-                <div className="relative w-8 h-8 rounded-full overflow-hidden shrink-0 grayscale">
+                <div className="relative w-8 h-8 rounded-full shrink-0 grayscale">
                   <img
                     src={m.user.avatar || 'https://api.dicebear.com/7.x/bottts/svg?seed=user'}
                     alt={m.user.displayName}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full rounded-full object-cover"
                   />
-                  <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[#2b2d31] bg-[#80848e]" />
+                  <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#2b2d31] bg-[#80848e]" />
                 </div>
-                <div className="flex flex-col truncate">
+                <div className="flex flex-col min-w-0 flex-1">
                   <span className="text-sm font-medium text-[#dbdee1] truncate">
                     {m.nickname || m.user.displayName}
                   </span>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         </div>

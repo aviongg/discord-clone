@@ -71,24 +71,46 @@ export function initializeSockets(httpServer: HttpServer): SocketIOServer {
       status: 'online',
     });
 
-    socket.on(SOCKET_EVENTS.JOIN_CHANNEL, (channelId: string) => {
-      socket.join(`channel:${channelId}`);
+    socket.on(SOCKET_EVENTS.JOIN_CHANNEL, async (channelId: string) => {
+      try {
+        const channel = await prisma.channel.findUnique({
+          where: { id: channelId },
+          include: { server: { include: { members: { where: { userId: user.id } } } } },
+        });
+        if (channel && channel.server.members.length > 0) {
+          socket.join(`channel:${channelId}`);
+        }
+      } catch (_) {}
     });
 
     socket.on(SOCKET_EVENTS.LEAVE_CHANNEL, (channelId: string) => {
       socket.leave(`channel:${channelId}`);
     });
 
-    socket.on('dm:join', (dmId: string) => {
-      socket.join(`dm:${dmId}`);
+    socket.on('dm:join', async (dmId: string) => {
+      try {
+        const participant = await prisma.directParticipant.findFirst({
+          where: { conversationId: dmId, userId: user.id },
+        });
+        if (participant) {
+          socket.join(`dm:${dmId}`);
+        }
+      } catch (_) {}
     });
 
     socket.on('dm:leave', (dmId: string) => {
       socket.leave(`dm:${dmId}`);
     });
 
-    socket.on(SOCKET_EVENTS.JOIN_SERVER, (serverId: string) => {
-      socket.join(`server:${serverId}`);
+    socket.on(SOCKET_EVENTS.JOIN_SERVER, async (serverId: string) => {
+      try {
+        const member = await prisma.serverMember.findUnique({
+          where: { serverId_userId: { serverId, userId: user.id } },
+        });
+        if (member) {
+          socket.join(`server:${serverId}`);
+        }
+      } catch (_) {}
     });
 
     socket.on(SOCKET_EVENTS.LEAVE_SERVER, (serverId: string) => {
@@ -111,8 +133,34 @@ export function initializeSockets(httpServer: HttpServer): SocketIOServer {
       });
     });
 
-    socket.on(SOCKET_EVENTS.FOCUS_JOIN, (roomId: string) => {
-      socket.join(`focus:${roomId}`);
+    socket.on('dm:typing:start', ({ dmId }: { dmId: string }) => {
+      socket.to(`dm:${dmId}`).emit(SOCKET_EVENTS.USER_TYPING, {
+        dmId,
+        channelId: dmId,
+        user: { id: user.id, displayName: user.displayName, username: user.username },
+        isTyping: true,
+      });
+    });
+
+    socket.on('dm:typing:stop', ({ dmId }: { dmId: string }) => {
+      socket.to(`dm:${dmId}`).emit(SOCKET_EVENTS.USER_TYPING, {
+        dmId,
+        channelId: dmId,
+        user: { id: user.id, displayName: user.displayName, username: user.username },
+        isTyping: false,
+      });
+    });
+
+    socket.on(SOCKET_EVENTS.FOCUS_JOIN, async (roomId: string) => {
+      try {
+        const room = await prisma.focusRoom.findUnique({
+          where: { id: roomId },
+          include: { server: { include: { members: { where: { userId: user.id } } } } },
+        });
+        if (room && room.server.members.length > 0) {
+          socket.join(`focus:${roomId}`);
+        }
+      } catch (_) {}
     });
 
     socket.on(SOCKET_EVENTS.FOCUS_LEAVE, (roomId: string) => {
