@@ -9,11 +9,16 @@ interface NotificationState {
   channelUnreads: Record<string, number>;
   serverUnreads: Record<string, number>;
   dmUnreads: Record<string, number>;
+  channelLastReadAt: Record<string, string>;
+  dmLastReadAt: Record<string, string>;
+  channelUnreadSnapshot: Record<string, { lastReadAt: string | null; unreadCount: number }>;
+  dmUnreadSnapshot: Record<string, { lastReadAt: string | null; unreadCount: number }>;
   soundEnabled: boolean;
 
   fetchUnreads: () => Promise<void>;
   markChannelAsRead: (channelId: string, serverId?: string) => Promise<void>;
   markDMAsRead: (directConversationId: string) => Promise<void>;
+  clearUnreadSnapshot: (roomId: string, isDm?: boolean) => void;
   toggleSound: () => void;
   initNotificationSocketListeners: () => void;
 }
@@ -24,6 +29,10 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   channelUnreads: {},
   serverUnreads: {},
   dmUnreads: {},
+  channelLastReadAt: {},
+  dmLastReadAt: {},
+  channelUnreadSnapshot: {},
+  dmUnreadSnapshot: {},
   soundEnabled: localStorage.getItem('discord_sound_enabled') !== 'false',
 
   fetchUnreads: async () => {
@@ -32,22 +41,27 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
         channelUnreads: Record<string, number>;
         serverUnreads: Record<string, number>;
         dmUnreads: Record<string, number>;
+        channelLastReadAt?: Record<string, string>;
+        dmLastReadAt?: Record<string, string>;
       }>('/api/notifications/unreads');
 
       set({
         channelUnreads: data.channelUnreads || {},
         serverUnreads: data.serverUnreads || {},
         dmUnreads: data.dmUnreads || {},
+        channelLastReadAt: data.channelLastReadAt || {},
+        dmLastReadAt: data.dmLastReadAt || {},
       });
     } catch (_) {}
   },
 
   markChannelAsRead: async (channelId: string, serverId?: string) => {
-    // Optimistically clear channel unreads
+    // Capture prior read boundary snapshot before clearing badge so ChatArea can show NEW divider
     set(state => {
       const currentChannelCount = state.channelUnreads[channelId] || 0;
       if (currentChannelCount === 0) return state;
 
+      const prevLastRead = state.channelLastReadAt[channelId] || null;
       const newChannelUnreads = { ...state.channelUnreads };
       delete newChannelUnreads[channelId];
 
@@ -64,6 +78,11 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       return {
         channelUnreads: newChannelUnreads,
         serverUnreads: newServerUnreads,
+        channelUnreadSnapshot: {
+          ...state.channelUnreadSnapshot,
+          [channelId]: { lastReadAt: prevLastRead, unreadCount: currentChannelCount },
+        },
+        channelLastReadAt: { ...state.channelLastReadAt, [channelId]: new Date().toISOString() },
       };
     });
 
@@ -77,10 +96,19 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
 
   markDMAsRead: async (directConversationId: string) => {
     set(state => {
-      if (!state.dmUnreads[directConversationId]) return state;
+      const currentDmCount = state.dmUnreads[directConversationId] || 0;
+      if (currentDmCount === 0) return state;
+      const prevLastRead = state.dmLastReadAt[directConversationId] || null;
       const newDmUnreads = { ...state.dmUnreads };
       delete newDmUnreads[directConversationId];
-      return { dmUnreads: newDmUnreads };
+      return {
+        dmUnreads: newDmUnreads,
+        dmUnreadSnapshot: {
+          ...state.dmUnreadSnapshot,
+          [directConversationId]: { lastReadAt: prevLastRead, unreadCount: currentDmCount },
+        },
+        dmLastReadAt: { ...state.dmLastReadAt, [directConversationId]: new Date().toISOString() },
+      };
     });
 
     try {
@@ -89,6 +117,21 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
         body: JSON.stringify({ directConversationId }),
       });
     } catch (_) {}
+  },
+
+  clearUnreadSnapshot: (roomId: string, isDm = false) => {
+    set(state => {
+      if (isDm) {
+        if (!state.dmUnreadSnapshot[roomId]) return state;
+        const next = { ...state.dmUnreadSnapshot };
+        delete next[roomId];
+        return { dmUnreadSnapshot: next };
+      }
+      if (!state.channelUnreadSnapshot[roomId]) return state;
+      const next = { ...state.channelUnreadSnapshot };
+      delete next[roomId];
+      return { channelUnreadSnapshot: next };
+    });
   },
 
   toggleSound: () => {

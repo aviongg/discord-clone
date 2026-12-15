@@ -64,7 +64,9 @@ jobs:
       - name: Seed Baseline Database
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5434/discord_clone?schema=public
-        run: npm run db:seed
+        run: |
+          npm run db:seed
+          npm run db:seed:rich
 
       - name: Run Backend Integration & Unit Tests
         env:

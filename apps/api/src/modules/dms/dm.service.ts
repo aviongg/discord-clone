@@ -1,6 +1,19 @@
 import { prisma } from '../../database/prisma';
 import { SendMessageInput } from '@discord-clone/shared';
 
+const USER_PUBLIC_SELECT = {
+  id: true,
+  username: true,
+  email: true,
+  displayName: true,
+  avatar: true,
+  status: true,
+  customStatus: true,
+  bannerColor: true,
+  bio: true,
+  createdAt: true,
+};
+
 export class DMService {
   static async getUserDMs(userId: string) {
     const participants = await prisma.directParticipant.findMany({
@@ -10,20 +23,7 @@ export class DMService {
           include: {
             participants: {
               include: {
-                user: {
-                  select: {
-                    id: true,
-                    username: true,
-                    email: true,
-                    displayName: true,
-                    avatar: true,
-                    status: true,
-                    customStatus: true,
-                    bannerColor: true,
-                    bio: true,
-                    createdAt: true,
-                  },
-                },
+                user: { select: USER_PUBLIC_SELECT },
               },
             },
             messages: {
@@ -42,16 +42,116 @@ export class DMService {
     return participants.map(p => ({
       ...p.conversation,
       lastMessage: p.conversation.messages[0] || null,
-      otherParticipant: p.conversation.participants.find(part => part.userId !== userId)?.user || null,
+      otherParticipant: p.conversation.isGroup
+        ? null
+        : p.conversation.participants.find(part => part.userId !== userId)?.user || null,
     }));
   }
 
-  static async getOrCreateDM(userId: string, recipientId: string) {
+  static async getDMById(conversationId: string, userId: string) {
+    const membership = await prisma.directParticipant.findUnique({
+      where: {
+        conversationId_userId: { conversationId, userId },
+      },
+    });
+    if (!membership) {
+      throw new Error('Direct conversation not found or access denied');
+    }
+
+    const conv = await prisma.directConversation.findUnique({
+      where: { id: conversationId },
+      include: {
+        participants: {
+          include: {
+            user: { select: USER_PUBLIC_SELECT },
+          },
+        },
+        messages: {
+          take: 1,
+          orderBy: { createdAt: 'desc' },
+          include: {
+            sender: { select: { id: true, username: true, displayName: true } },
+          },
+        },
+      },
+    });
+
+    if (!conv) {
+      throw new Error('Direct conversation not found');
+    }
+
+    return {
+      ...conv,
+      lastMessage: conv.messages[0] || null,
+      otherParticipant: conv.isGroup
+        ? null
+        : conv.participants.find(part => part.userId !== userId)?.user || null,
+    };
+  }
+
+  static async getOrCreateDM(
+    userId: string,
+    input: string | { recipientId?: string; participantIds?: string[]; name?: string }
+  ) {
+    const params = typeof input === 'string' ? { recipientId: input } : input;
+
+    // Group DM creation flow
+    if (params.participantIds && params.participantIds.length >= 2) {
+      const uniqueIds = Array.from(new Set([userId, ...params.participantIds]));
+      if (uniqueIds.length < 3) {
+        throw new Error('Group conversations require at least 3 distinct participants');
+      }
+
+      const users = await prisma.user.findMany({
+        where: { id: { in: uniqueIds } },
+        select: { id: true, displayName: true },
+      });
+      if (users.length !== uniqueIds.length) {
+        throw new Error('One or more selected participants do not exist');
+      }
+
+      const defaultGroupName =
+        params.name?.trim() ||
+        users
+          .filter(u => u.id !== userId)
+          .slice(0, 3)
+          .map(u => u.displayName.split(' ')[0])
+          .join(', ');
+
+      const created = await prisma.directConversation.create({
+        data: {
+          isGroup: true,
+          name: defaultGroupName,
+          participants: {
+            create: uniqueIds.map(id => ({ userId: id })),
+          },
+        },
+        include: {
+          participants: {
+            include: {
+              user: { select: USER_PUBLIC_SELECT },
+            },
+          },
+        },
+      });
+
+      return {
+        ...created,
+        lastMessage: null,
+        otherParticipant: null,
+      };
+    }
+
+    const recipientId = params.recipientId;
+    if (!recipientId) {
+      throw new Error('recipientId is required');
+    }
+
     if (userId === recipientId) {
       throw new Error('Cannot create direct conversation with yourself');
     }
 
-    // Check if conversation already exists between these 2 users
+    // Check if 1-on-1 conversation already exists between these 2 users
     const existing = await prisma.directConversation.findFirst({
       where: {
         isGroup: false,
@@ -63,30 +163,29 @@ export class DMService {
       include: {
         participants: {
           include: {
-            user: {
-              select: {
-                id: true,
-                username: true,
-                email: true,
-                displayName: true,
-                avatar: true,
-                status: true,
-                customStatus: true,
-                bannerColor: true,
-                bio: true,
-                createdAt: true,
-              },
-            },
+            user: { select: USER_PUBLIC_SELECT },
+          },
+        },
+        messages: {
+          take: 1,
+          orderBy: { createdAt: 'desc' },
+          include: {
+            sender: { select: { id: true, username: true, displayName: true } },
           },
         },
       },
     });
 
     if (existing) {
-      return existing;
+      return {
+        ...existing,
+        lastMessage: existing.messages[0] || null,
+        otherParticipant:
+          existing.participants.find(part => part.userId !== userId)?.user || null,
+      };
     }
 
-    return prisma.directConversation.create({
+    const created = await prisma.directConversation.create({
       data: {
         isGroup: false,
         participants: {
@@ -96,24 +195,18 @@ export class DMService {
       include: {
         participants: {
           include: {
-            user: {
-              select: {
-                id: true,
-                username: true,
-                email: true,
-                displayName: true,
-                avatar: true,
-                status: true,
-                customStatus: true,
-                bannerColor: true,
-                bio: true,
-                createdAt: true,
-              },
-            },
+            user: { select: USER_PUBLIC_SELECT },
           },
         },
       },
     });
+
+    return {
+      ...created,
+      lastMessage: null,
+      otherParticipant:
+        created.participants.find(part => part.userId !== userId)?.user || null,
+    };
   }
 
   static async getDMMessages(conversationId: string, userId: string, limit = 50, before?: string) {
@@ -136,18 +229,7 @@ export class DMService {
       orderBy: { createdAt: 'desc' },
       include: {
         sender: {
-          select: {
-            id: true,
-            username: true,
-            email: true,
-            displayName: true,
-            avatar: true,
-            status: true,
-            customStatus: true,
-            bannerColor: true,
-            bio: true,
-            createdAt: true,
-          },
+          select: USER_PUBLIC_SELECT,
         },
         reactions: {
           include: { user: { select: { id: true, username: true, displayName: true } } },
@@ -185,18 +267,7 @@ export class DMService {
         },
         include: {
           sender: {
-            select: {
-              id: true,
-              username: true,
-              email: true,
-              displayName: true,
-              avatar: true,
-              status: true,
-              customStatus: true,
-              bannerColor: true,
-              bio: true,
-              createdAt: true,
-            },
+            select: USER_PUBLIC_SELECT,
           },
           reactions: true,
           attachments: true,

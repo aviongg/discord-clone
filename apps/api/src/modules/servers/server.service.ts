@@ -117,6 +117,7 @@ export class ServerService {
           },
         },
         focusRooms: {
+          orderBy: { createdAt: 'asc' },
           include: {
             host: {
               select: { id: true, username: true, displayName: true, avatar: true, status: true, email: true, createdAt: true },
@@ -140,8 +141,21 @@ export class ServerService {
       throw new Error('Server not found');
     }
 
+    const now = Date.now();
+    const normalizedFocusRooms = server.focusRooms.map(room => {
+      if (room.phase !== 'IDLE' && !room.isPaused && room.endsAt) {
+        const end = new Date(room.endsAt).getTime();
+        return {
+          ...room,
+          remainingSeconds: Math.max(0, Math.round((end - now) / 1000)),
+        };
+      }
+      return room;
+    });
+
     return {
       ...server,
+      focusRooms: normalizedFocusRooms,
       currentUserRole: membership.role,
       membersCount: server._count.members,
     };

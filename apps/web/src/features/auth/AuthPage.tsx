@@ -169,16 +169,16 @@ export const AuthPage: React.FC = () => {
               Sneha Ali
             </button>
             <button
-              onClick={() => handleQuickDemoLogin('jordan')}
+              onClick={() => handleQuickDemoLogin('hamza')}
               className="py-1.5 px-2 rounded bg-[#1e1f22] hover:bg-[#23a559] hover:text-white text-xs font-semibold text-[#dbdee1] border border-[#35373c] transition-colors"
             >
-              Jordan Lee
+              Hamza Ahmed
             </button>
             <button
-              onClick={() => handleQuickDemoLogin('alex')}
-              className="py-1.5 px-2 rounded bg-[#1e1f22] hover:bg-[#f0b232] hover:text-black text-xs font-semibold text-[#dbdee1] border border-[#35373c] transition-colors"
+              onClick={() => handleQuickDemoLogin('fatima')}
+              className="py-1.5 px-2 rounded bg-[#1e1f22] hover:bg-[#eb459e] hover:text-white text-xs font-semibold text-[#dbdee1] border border-[#35373c] transition-colors"
             >
-              Alex Chen
+              Fatima Zahra
             </button>
           </div>
         </div>

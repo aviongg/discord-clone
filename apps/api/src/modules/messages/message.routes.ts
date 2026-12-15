@@ -44,14 +44,16 @@ router.delete('/:id', async (req: Request, res: Response, next: NextFunction) =>
 router.post('/:id/reactions', validate(AddReactionSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const messageId = getParam(req, 'id');
-    const reactions = await MessageService.toggleReaction(messageId, req.user!.id, req.body.emoji);
+    const result = await MessageService.toggleReaction(messageId, req.user!.id, req.body.emoji);
     try {
       const io = getSocketIO();
-      io.emit(SOCKET_EVENTS.REACTION_UPDATE, { messageId, reactions });
+      const room = result.channelId ? `channel:${result.channelId}` : `dm:${result.directConversationId}`;
+      io.to(room).emit(SOCKET_EVENTS.REACTION_UPDATE, { messageId, reactions: result.reactions });
     } catch (_) {}
-    res.json({ messageId, reactions });
+    res.json({ messageId, reactions: result.reactions });
   } catch (err: any) {
-    res.status(400).json({ error: err.message });
+    const status = err.statusCode || 400;
+    res.status(status).json({ error: err.message });
   }
 });
 

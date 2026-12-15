@@ -14,4 +14,6 @@ export const config = {
   geminiApiKey: process.env.GEMINI_API_KEY || '',
   geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
   googleTranslationApiKey: process.env.GOOGLE_TRANSLATION_API_KEY || '',
+  myMemoryEmail: process.env.MYMEMORY_EMAIL || '',
+  translationDisablePublicApi: process.env.TRANSLATION_DISABLE_PUBLIC_API === 'true',
 };

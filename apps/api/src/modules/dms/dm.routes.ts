@@ -20,16 +20,27 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   }
 });
 
-router.post('/', validate(CreateDMSchema), async (req: Request, res: Response, next: NextFunction) => {
+router.get('/:id', async (req: Request, res: Response) => {
   try {
-    const conversation = await DMService.getOrCreateDM(req.user!.id, req.body.recipientId);
+    const dmId = getParam(req, 'id');
+    const conversation = await DMService.getDMById(dmId, req.user!.id);
+    res.json(conversation);
+  } catch (err: any) {
+    const status = err.message?.toLowerCase().includes('access denied') ? 403 : 404;
+    res.status(status).json({ error: err.message });
+  }
+});
+
+router.post('/', validate(CreateDMSchema), async (req: Request, res: Response) => {
+  try {
+    const conversation = await DMService.getOrCreateDM(req.user!.id, req.body);
     res.status(201).json(conversation);
   } catch (err: any) {
     res.status(400).json({ error: err.message });
   }
 });
 
-router.get('/:id/messages', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/:id/messages', async (req: Request, res: Response) => {
   try {
     const dmId = getParam(req, 'id');
     const limit = parseInt(req.query.limit as string, 10) || 50;
@@ -41,18 +52,25 @@ router.get('/:id/messages', async (req: Request, res: Response, next: NextFuncti
   }
 });
 
-router.post('/:id/messages', validate(SendMessageSchema), async (req: Request, res: Response, next: NextFunction) => {
+router.post('/:id/messages', validate(SendMessageSchema), async (req: Request, res: Response) => {
   try {
     const dmId = getParam(req, 'id');
     const message = await DMService.sendDMMessage(dmId, req.user!.id, req.body);
     try {
       const io = getSocketIO();
       io.to(`dm:${dmId}`).emit(SOCKET_EVENTS.MESSAGE_NEW, message);
-      io.to(`dm:${dmId}`).emit(SOCKET_EVENTS.UNREAD_UPDATE, {
-        directConversationId: dmId,
-        messageId: message.id,
-        senderId: req.user!.id,
-      });
+
+      const conv = await DMService.getDMById(dmId, req.user!.id);
+      for (const participant of conv.participants) {
+        if (participant.userId !== req.user!.id) {
+          io.to(`user:${participant.userId}`).emit(SOCKET_EVENTS.UNREAD_UPDATE, {
+            directConversationId: dmId,
+            messageId: message.id,
+            senderId: req.user!.id,
+            message,
+          });
+        }
+      }
     } catch (_) {}
     res.status(201).json(message);
   } catch (err: any) {

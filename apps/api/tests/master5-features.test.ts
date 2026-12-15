@@ -1,12 +1,14 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app';
+import { prisma } from '../src/database/prisma';
 
 const app = createApp();
 
 describe('Master Prompt 5 Feature Gates: Voice, Attachments, Notifications & Search', () => {
   let snehaCookie: string;
   let outsiderCookie: string;
+  let outsiderUserId: string;
   let testServerId: string;
   let textChannelId: string;
   let voiceChannelId: string;
@@ -32,6 +34,7 @@ describe('Master Prompt 5 Feature Gates: Voice, Attachments, Notifications & Sea
     });
     expect(outsiderRes.status).toBe(201);
     outsiderCookie = outsiderRes.headers['set-cookie'][0];
+    outsiderUserId = outsiderRes.body.user.id;
 
     // 3. Sneha creates a test server
     const serverRes = await request(app)
@@ -195,5 +198,14 @@ describe('Master Prompt 5 Feature Gates: Voice, Attachments, Notifications & Sea
     expect(res.status).toBe(200);
     const found = res.body.results.find((m: any) => m.id === testMessageWithAttachmentId);
     expect(found).toBeUndefined(); // private message is completely omitted from outsider's view
+  });
+
+  afterAll(async () => {
+    if (testServerId) {
+      await prisma.server.deleteMany({ where: { id: testServerId } }).catch(() => {});
+    }
+    if (outsiderUserId) {
+      await prisma.user.deleteMany({ where: { id: outsiderUserId } }).catch(() => {});
+    }
   });
 });

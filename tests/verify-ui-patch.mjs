@@ -26,9 +26,9 @@ async function verifyPatch() {
   await page.goto(XAMPP_URL);
   await page.waitForLoadState('networkidle');
 
-  // Login as Jordan Lee
-  console.log('2. Authenticating as Jordan Lee...');
-  await page.click('text="Jordan Lee"');
+  // Login as Hamza Ahmed
+  console.log('2. Authenticating as Hamza Ahmed...');
+  await page.click('text="Hamza Ahmed"');
   await page.waitForSelector('text="TUF Study Hub"', { timeout: 10000 });
   console.log('✓ Found "TUF Study Hub" header in the server sidebar!');
 
