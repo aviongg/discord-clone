@@ -419,6 +419,8 @@ async function run() {
     await page1.waitForTimeout(500);
     await page1.locator('button', { hasText: 'resources' }).first().click();
     await page1.waitForSelector('text="NEW"', { timeout: 6000 });
+    await page1.locator('div[id^="msg-"]', { hasText: unreadTriggerText }).first().scrollIntoViewIfNeeded();
+    await page1.waitForTimeout(250);
     await capture(page1, '03_Messaging', '07-unread-new-messages-marker.png', {
       feature: 'Unread Messages Red NEW Divider Bar',
       demoAccount: 'sneha',
@@ -505,7 +507,7 @@ async function run() {
     // I. 09_Polls & Suggestions (Create real temp poll -> before vote -> after vote -> delete cleanly)
     await page1.click('button[title="Create a Poll"]');
     await page1.waitForSelector('text="Create Anonymous Poll"', { timeout: 4000 });
-    const pollQ = `QA Poll: Preferred revision format for Dec 10 demo? ${Date.now()}`;
+    const pollQ = 'Preferred revision format for Dec 10 evaluation?';
     await page1.locator('form input[type="text"], form input:not([type="number"])').first().fill(pollQ);
     const optInputs = page1.locator('form input[placeholder*="Option" i]');
     if ((await optInputs.count()) >= 2) {
@@ -698,6 +700,10 @@ async function run() {
 
     await clickChannelEnsuringCategory(page1, 'FOCUS ROOMS', 'Deep Work');
     await page1.waitForSelector('text=/Participants in Focus/', { timeout: 5000 });
+    if (!(await page1.locator('text="ROOM IDLE — READY TO START"').isVisible().catch(() => false))) {
+      await page1.click('button[title="Reset Pomodoro Schedule"]');
+      await page1.waitForSelector('text="ROOM IDLE — READY TO START"', { timeout: 4000 });
+    }
     await capture(page1, '05_Focus_Rooms', '01-focus-room-before-start-deep-work.png', {
       feature: 'Focus Room IDLE State Before Starting (Deep Work)',
       demoAccount: 'sneha',
@@ -713,7 +719,24 @@ async function run() {
     if (await joinBtn1.isVisible()) await joinBtn1.click();
     const joinBtn2 = page2.locator('button:has-text("Join Focus Room")');
     if (await joinBtn2.isVisible()) await joinBtn2.click();
-    await page1.waitForTimeout(500);
+    await page1.waitForTimeout(300);
+
+    // Ensure Exam Focus is actively running in FOCUS phase (idempotent even if paused/break from prior run)
+    if (await page1.locator('text=/SHORT BREAK|LONG BREAK/i').isVisible().catch(() => false)) {
+      await page1.click('button[title="Reset Pomodoro Schedule"]');
+      await page1.waitForTimeout(250);
+    }
+    const startBtn = page1.locator('button:has-text("Start")');
+    if (await startBtn.isVisible().catch(() => false)) {
+      await startBtn.click();
+    } else {
+      const resumeBtn = page1.locator('button:has-text("Resume")');
+      if (await resumeBtn.isVisible().catch(() => false)) {
+        await resumeBtn.click();
+      }
+    }
+    await page1.waitForSelector('button:has-text("Pause")', { timeout: 5000 });
+    await page1.waitForTimeout(400);
 
     await capture(page1, '05_Focus_Rooms', '02-focus-room-exam-focus-active.png', {
       feature: 'Exam Focus Active Pomodoro Session with Multi-User Participants',
@@ -745,15 +768,15 @@ async function run() {
       demoAccount: 'sneha',
       recommendedUse: ['Documentation'],
     });
-    await page1.click('button:has-text("Skip")');
-    await page1.waitForSelector('text=/SHORT BREAK/i', { timeout: 4000 });
+    await page1.click('button[title="Skip to next phase"]');
+    await page1.waitForSelector('text=/SHORT BREAK|LONG BREAK/i', { timeout: 4000 });
     await capture(page1, '05_Focus_Rooms', '04-focus-room-break-state.png', {
-      feature: 'Focus Room Short Break (5:00) Phase',
+      feature: 'Focus Room Break Phase (Short/Long Break)',
       demoAccount: 'sneha',
       recommendedUse: ['Documentation'],
     });
     // Reset Exam Focus back to clean active 25m focus state
-    await page1.click('button:has-text("Reset")');
+    await page1.click('button[title="Reset Pomodoro Schedule"]');
     await page1.waitForTimeout(300);
     await page1.click('button:has-text("Start")');
 
@@ -831,7 +854,7 @@ async function run() {
     });
     const pageNoMic = await ctxNoMic.newPage();
     await loginAs(pageNoMic, 'Fatima Zahra');
-    await pageNoMic.locator('button', { hasText: 'Study Lounge' }).first().click();
+    await clickChannelEnsuringCategory(pageNoMic, 'VOICE CHANNELS', 'Study Lounge');
     await pageNoMic.waitForSelector('text=/Listen-Only Fallback|Mic Permission Denied/i', { timeout: 6000 });
     await capture(pageNoMic, '06_Voice', '05-voice-permission-denied-state.png', {
       feature: 'Microphone Unavailable / Permission Fallback Warning Banner',
