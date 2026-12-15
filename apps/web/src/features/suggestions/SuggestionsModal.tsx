@@ -37,6 +37,14 @@ export const SuggestionsModal: React.FC<SuggestionsModalProps> = ({ serverId }) 
     loadSuggestions();
   }, [serverId, filterStatus]);
 
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeModal();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [closeModal]);
+
   const handleUpvote = async (suggestionId: string) => {
     try {
       const res = await apiRequest<{ suggestionId: string; upvotesCount: number; userHasUpvoted: boolean }>(

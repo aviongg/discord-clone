@@ -35,7 +35,10 @@ export const DMChatView: React.FC<DMChatViewProps> = ({ dm }) => {
   const [showGroupMembers, setShowGroupMembers] = useState(dm.isGroup);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [hasNewBelow, setHasNewBelow] = useState(false);
-  const [initialLastReadAt, setInitialLastReadAt] = useState<string | null>(null);
+  const [initialUnreadInfo, setInitialUnreadInfo] = useState<{
+    lastReadAt: string | null;
+    unreadCount: number;
+  } | null>(null);
 
   const jumpToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
     messagesEndRef.current?.scrollIntoView({ behavior });
@@ -54,9 +57,18 @@ export const DMChatView: React.FC<DMChatViewProps> = ({ dm }) => {
 
   useEffect(() => {
     const notif = useNotificationStore.getState();
-    setInitialLastReadAt(notif.dmLastReadAt[dm.id] || null);
-    if ((notif.dmUnreads[dm.id] || 0) > 0) {
+    const snap = notif.dmUnreadSnapshot[dm.id];
+    const pendingCount = notif.dmUnreads[dm.id] || 0;
+    if (snap) {
+      setInitialUnreadInfo(snap);
+    } else if (pendingCount > 0) {
+      setInitialUnreadInfo({
+        lastReadAt: notif.dmLastReadAt[dm.id] || null,
+        unreadCount: pendingCount,
+      });
       notif.markDMAsRead(dm.id);
+    } else {
+      setInitialUnreadInfo(null);
     }
 
     prevCountRef.current = 0;
@@ -76,6 +88,7 @@ export const DMChatView: React.FC<DMChatViewProps> = ({ dm }) => {
     return () => {
       socket.off('connect', handleReconnect);
       socket.emit('dm:leave', dm.id);
+      useNotificationStore.getState().clearUnreadSnapshot(dm.id, true);
     };
   }, [dm.id]);
 
@@ -142,13 +155,18 @@ export const DMChatView: React.FC<DMChatViewProps> = ({ dm }) => {
 
   const headerTitle = dm.isGroup ? groupTitle : recipient?.displayName || 'Direct Message';
   const presented = computeMessagePresentation(messages);
-  const firstUnreadIdx = initialLastReadAt
-    ? presented.findIndex(
+  const firstUnreadIdx = (() => {
+    if (!initialUnreadInfo || initialUnreadInfo.unreadCount <= 0) return -1;
+    if (initialUnreadInfo.lastReadAt) {
+      const idx = presented.findIndex(
         ({ msg }) =>
-          new Date(msg.createdAt) > new Date(initialLastReadAt) &&
+          new Date(msg.createdAt) > new Date(initialUnreadInfo.lastReadAt!) &&
           msg.senderId !== currentUser?.id
-      )
-    : -1;
+      );
+      if (idx !== -1) return idx;
+    }
+    return Math.max(0, presented.length - initialUnreadInfo.unreadCount);
+  })();
 
   return (
     <div className="flex-1 h-full flex min-w-0 bg-[#313338]">

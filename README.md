@@ -150,7 +150,7 @@ npm run typecheck
 # Run production build across all workspaces
 npm run build
 
-# Run all 64 unit, integration, and security authorization tests
+# Run all 69 unit, integration, and security authorization tests
 npm run test:api
 
 # Run live multi-user real-time Playwright E2E verification (XAMPP Apache Server)

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useUIStore } from '../../stores/uiStore';
 import { apiRequest } from '../../services/api';
 import { Server } from '@discord-clone/shared';
@@ -14,6 +14,14 @@ export const CreateServerModal: React.FC<CreateServerModalProps> = ({ onCreated 
   const [description, setDescription] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeModal();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [closeModal]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -72,7 +72,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channel, onJumpToResult }) =
 
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [hasNewBelow, setHasNewBelow] = useState(false);
-  const [initialLastReadAt, setInitialLastReadAt] = useState<string | null>(null);
+  const [initialUnreadInfo, setInitialUnreadInfo] = useState<{
+    lastReadAt: string | null;
+    unreadCount: number;
+  } | null>(null);
 
   const jumpToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
     messagesEndRef.current?.scrollIntoView({ behavior });
@@ -90,11 +93,20 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channel, onJumpToResult }) =
   }, []);
 
   useEffect(() => {
-    // Snapshot lastReadAt before marking read so the NEW divider stays visible for this visit
+    // Snapshot prior read boundary (from ChannelSidebar markChannelAsRead or current store) before clearing badge
     const notif = useNotificationStore.getState();
-    setInitialLastReadAt(notif.channelLastReadAt[channel.id] || null);
-    if ((notif.channelUnreads[channel.id] || 0) > 0) {
+    const snap = notif.channelUnreadSnapshot[channel.id];
+    const pendingCount = notif.channelUnreads[channel.id] || 0;
+    if (snap) {
+      setInitialUnreadInfo(snap);
+    } else if (pendingCount > 0) {
+      setInitialUnreadInfo({
+        lastReadAt: notif.channelLastReadAt[channel.id] || null,
+        unreadCount: pendingCount,
+      });
       notif.markChannelAsRead(channel.id, channel.serverId);
+    } else {
+      setInitialUnreadInfo(null);
     }
 
     prevCountRef.current = 0;
@@ -114,6 +126,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channel, onJumpToResult }) =
     return () => {
       socket.off('connect', handleReconnect);
       socket.emit(SOCKET_EVENTS.LEAVE_CHANNEL, channel.id);
+      useNotificationStore.getState().clearUnreadSnapshot(channel.id, false);
     };
   }, [channel.id]);
 
@@ -174,13 +187,18 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channel, onJumpToResult }) =
 
   const channelTyping = typingUsers.filter(t => t.channelId === channel.id);
   const presented = computeMessagePresentation(messages);
-  const firstUnreadIdx = initialLastReadAt
-    ? presented.findIndex(
+  const firstUnreadIdx = (() => {
+    if (!initialUnreadInfo || initialUnreadInfo.unreadCount <= 0) return -1;
+    if (initialUnreadInfo.lastReadAt) {
+      const idx = presented.findIndex(
         ({ msg }) =>
-          new Date(msg.createdAt) > new Date(initialLastReadAt) &&
+          new Date(msg.createdAt) > new Date(initialUnreadInfo.lastReadAt!) &&
           msg.senderId !== currentUser?.id
-      )
-    : -1;
+      );
+      if (idx !== -1) return idx;
+    }
+    return Math.max(0, presented.length - initialUnreadInfo.unreadCount);
+  })();
 
   return (
     <div className="flex-1 h-full flex flex-col bg-[#313338] min-w-0">
