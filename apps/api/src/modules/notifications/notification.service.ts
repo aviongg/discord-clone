@@ -48,6 +48,7 @@ export class NotificationService {
 
     // 4. Calculate unread counts for channels
     for (const sm of serverMemberships) {
+      if (!sm.server) continue;
       let serverTotal = 0;
       for (const ch of sm.server.channels) {
         const lastRead = channelReadMap.get(ch.id);

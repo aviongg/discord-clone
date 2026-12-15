@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { chromium } from 'playwright';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 
 const SUBMISSION_DIR = path.resolve('SUBMISSION_ASSETS');
 const LIB_DIR = path.join(SUBMISSION_DIR, 'SCREENSHOT_LIBRARY');
@@ -293,11 +293,11 @@ async function main() {
 
 ## Screens Intentionally Not Captured (Honest Implementation Gap Audit)
 The following screens listed in general project templates are **not implemented** in this release candidate and therefore were **not** fabricated:
-1. **Password Reset Screen (`01_Authentication`):** \`auth.routes.ts\` provides \`/register\`, \`/login\`, \`/logout\`, \`/me\`, and \`/profile\`; password-reset token emails/pages are not implemented.
-2. **Completed Pomodoro Session Screen (`05_Focus_Rooms`):** Active, Paused, IDLE, and Short Break transitions were verified and captured; waiting 25 real minutes for natural session completion was omitted in favor of deterministic controls (backend transitions covered in automated unit tests).
-3. **Dedicated Privacy / Voice Settings Tabs (`11_Settings`):** User Settings contains 5 real tabs (\`My Account\`, \`Appearance\`, \`Translation Language\`, \`Notifications & Sounds\`, \`About & Credits\`). Microphone device selection and mute/deafen controls live in the Voice Stage & bottom dock (\`06_Voice/\`), not a redundant settings sub-tab.
-4. **Live Google Gemini Cloud Inference (`08_AI_Assistant`):** \`GEMINI_API_KEY\` is intentionally unset in local \`.env\`; the screenshot accurately captures the grounded local-demonstration summary mode with its explicit mode badge.
-5. **Physical Two-Host Acoustic Audio (`06_Voice`):** Verified using Chromium virtual media devices across two real WebRTC browser peers (\`RTCPeerConnection\` connected with bidirectional RTP packet flow); physical dual-microphone room acoustics remain untested headlessly.
+1. **Password Reset Screen (\`01_Authentication\`):** \`auth.routes.ts\` provides \`/register\`, \`/login\`, \`/logout\`, \`/me\`, and \`/profile\`; password-reset token emails/pages are not implemented.
+2. **Completed Pomodoro Session Screen (\`05_Focus_Rooms\`):** Active, Paused, IDLE, and Short Break transitions were verified and captured; waiting 25 real minutes for natural session completion was omitted in favor of deterministic controls (backend transitions covered in automated unit tests).
+3. **Dedicated Privacy / Voice Settings Tabs (\`11_Settings\`):** User Settings contains 5 real tabs (\`My Account\`, \`Appearance\`, \`Translation Language\`, \`Notifications & Sounds\`, \`About & Credits\`). Microphone device selection and mute/deafen controls live in the Voice Stage & bottom dock (\`06_Voice/\`), not a redundant settings sub-tab.
+4. **Live Google Gemini Cloud Inference (\`08_AI_Assistant\`):** \`GEMINI_API_KEY\` is intentionally unset in local \`.env\`; the screenshot accurately captures the grounded local-demonstration summary mode with its explicit mode badge.
+5. **Physical Two-Host Acoustic Audio (\`06_Voice\`):** Verified using Chromium virtual media devices across two real WebRTC browser peers (\`RTCPeerConnection\` connected with bidirectional RTP packet flow); physical dual-microphone room acoustics remain untested headlessly.
 
 ## Privacy & Security Verification
 - Zero \`.env\` files, session cookies, private tokens, or database credentials appear in any screenshot or exported manifest.
@@ -334,7 +334,7 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
             zf.write(full, rel)
 print('ZIP entries:', len(zipfile.ZipFile(out_zip).namelist()))
   `.trim();
-  execSync(`python -c ${JSON.stringify(pyZip)}`, { stdio: 'inherit' });
+  execFileSync('python', ['-c', pyZip], { stdio: 'inherit' });
 
   const zipStats = fs.statSync(ZIP_PATH);
   console.log(`\n📦 Built Portable ZIP: ${ZIP_PATH} (${(zipStats.size / (1024 * 1024)).toFixed(2)} MB)`);
